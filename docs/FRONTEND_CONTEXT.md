@@ -72,3 +72,17 @@ Referenca za zajedničku autorizaciju je [AUTHORIZATION_SPECIFICATION.md](../../
 1. Dodati namenski ekran pod postojećim `ProtectedRoute` i `WorkspaceLayout` iz `apps/pogonski-izvestaj/src/App.jsx`. Kandidat za putanju je `/mesecni/priprema` unutar PGI aplikacije. Vidljivost stavke u navigaciji uskladiti sa serverskim pristupom.
 2. Koristiti `apps/pogonski-izvestaj/src/pages/Dashboard.jsx` i `apps/pogonski-izvestaj/src/features/dashboard/DashboardOperation.jsx` kao referencu za izbor perioda. Povezati namenski direktorijum u `features/` i servis u `services/` uz deljene komponente, šifarnike i `apiFetch`.
 3. Za nove upite uključiti identitet operacije u ključ, uz period, komisiju, MRC, filtre i stranicu gde utiču na odgovor. Mutacije povezati sa `useMutation` i osvežiti relevantne upite posle uspešnog čuvanja. Postojeći read-only izveštaji i PDF zadržavaju svoje ugovore.
+
+## Regresija faze 91.1 od 03.12.2026.
+
+U lokalnim React aplikacijama sa Go backendom i Oracle testnom bazom prošli su portal, profil i avatar, PGI pristup, mesečni i dnevni pregled i PDF, DDN pregled, filteri i Excel, BI kontrole unutar DDN-a, pristup Šemama i Radu zaštite, više tabova uz REG-02 i lokalna odjava. PGI pogonski pregled je dao HTTP 500 (REG-01). Filter komisije na postojećem mesečnom ekranu je neprimenljiv, a DDN poslovni upisi nisu izvršeni.
+
+BI se koristi kao rola u DDN-u. Njena buduća upotreba pripada posebnoj DDN analizi. Šeme i Rad zaštite nemaju sopstvena pravila po aplikativnim rolama. Obe funkcionalnosti prolaze kroz zajednički ProtectedRoute, koji trenutno implicitno zahteva PGI preko useUser. Test sa korisnikom koji ima PGI ne pokazuje ponašanje naloga bez PGI. Sačuvati postojeće ponašanje dok se ne potvrdi očekivana politika.
+
+REG-02 nastaje kad lokalni Vite dobije /sheme?orgId=1 bez završne kose crte. Base je /sheme/, Router basename /sheme, a /sheme/?orgId=1 vraća aplikacijski HTML. Dupla putanja je Vite-ov predlog u odgovoru 404. Za buduću ispravku u Šemama razmotriti usklađivanje Router baze sa BASE_URL, očuvanje orgId i ostalih query parametara pri preusmerenju i proveru portal linka, direktnog ulaza, F5 i reverse proxy-ja. [Detaljna analiza](../../../go_workspace/ddn_rdc/docs/PHASE_91_1_REGRESSION_ANALYSIS.md) · [Zapisnik](../../../go_workspace/ddn_rdc/docs/PHASE_91_1_INTEGRATION_TEST_RESULTS.md)
+
+## Usaglašeni ciljni pristup aplikacijama
+
+Šeme su zajednička funkcionalnost svih aplikacija i ciljno ne uslovljavaju pristup PGI rolom. Rad zaštite za sada koriste korisnici sa PGI rolom. Trenutno obe aplikacije koriste deljeni guard sa implicitnom PGI proverom.
+
+Za poslovni pristup PGI i DDN cilj je odgovarajući profil u PGI_KOR odnosno DDN_KOR preko aktivnog TIS mapiranja. Čitanje i upis imaju zasebne uslove, a poslovni profil određuje i obuhvat. O dodatnom uslovu centralne role za opšti pristup odlučuje se posebno. Više poslovnih profila može omogućiti pristup. Jednoznačnost zavisi od operacije. BI je rola u DDN-u. 91.2.B ne menja frontend guard-ove.
