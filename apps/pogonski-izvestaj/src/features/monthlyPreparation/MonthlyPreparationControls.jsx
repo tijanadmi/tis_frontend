@@ -2,32 +2,59 @@ import { useState } from "react";
 import styled from "styled-components";
 import Select from "@tis/ui/Select";
 import Input from "@tis/ui/Input";
-import Button from "@tis/ui/Button";
+import ButtonIcon from "@tis/ui/ButtonIcon";
+import { HiChevronLeft, HiChevronRight } from "react-icons/hi2";
 
 const Bar = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: .8rem 1.2rem;
+  gap: .25rem .7rem;
+  max-width: 100%;
 `;
 
 const Field = styled.label`
   display: grid;
-  gap: .3rem;
-  font-size: 1.3rem;
+  gap: .1rem;
+  font-size: 1.2rem;
+
+  > select, > input {
+    padding: .25rem .5rem;
+    font-size: 1.25rem;
+    line-height: 1.35;
+  }
 `;
 
 const YearInput = styled(Input)`
-  width: 9rem;
+  width: 6rem;
 `;
 
 const FilterInput = styled(Input)`
-  width: min(24rem, 100%);
+  width: 16rem;
+  max-width: 100%;
 `;
 
-const PageBar = styled(Bar)`
+const PageBar = styled.div`
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  font-size: 1.3rem;
+  gap: .25rem .45rem;
+  margin-inline-start: auto;
+  font-size: 1.2rem;
+
+  select {
+    padding: .2rem .4rem;
+    font-size: inherit;
+  }
+`;
+
+const PageButton = styled(ButtonIcon)`
+  display: inline-grid;
+  place-items: center;
+  padding: .2rem;
+
+  & svg { width: 1.6rem; height: 1.6rem; }
+  &:disabled { opacity: .4; cursor: default; background: transparent; }
 `;
 
 const months = [
@@ -67,19 +94,22 @@ export default function MonthlyPreparationControls({ period, points, onPeriodCha
 }
 
 export function MonthlyPreparationPagination({ page, pageCount, onPageChange, pageSize, onPageSizeChange }) {
-
   return (
-    <PageBar aria-label="Странице догађаја">
+    <PageBar role="group" aria-label="Странице догађаја">
       <label>
         Група по страници{" "}
         <Select value={pageSize} options={[5, 10, 20, 50].map((size) => ({ value: size, label: String(size) }))}
           onChange={(event) => onPageSizeChange(Number(event.target.value))} />
       </label>
-      <Button size="small" variation="secondary" disabled={page === 1}
-        onClick={() => onPageChange(page - 1)}>Претходна</Button>
-      <span>Страница {page} од {pageCount}</span>
-      <Button size="small" variation="secondary" disabled={page === pageCount}
-        onClick={() => onPageChange(page + 1)}>Следећа</Button>
+      <PageButton type="button" aria-label="Претходна страница" title="Претходна страница"
+        disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+        <HiChevronLeft aria-hidden="true" />
+      </PageButton>
+      <span aria-live="polite">{page} / {pageCount}</span>
+      <PageButton type="button" aria-label="Следећа страница" title="Следећа страница"
+        disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>
+        <HiChevronRight aria-hidden="true" />
+      </PageButton>
     </PageBar>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import styled from "styled-components";
+import styled, { createGlobalStyle } from "styled-components";
 import Heading from "@tis/ui/Heading";
 import Button from "@tis/ui/Button";
 import Spinner from "@tis/ui/Spinner";
@@ -15,18 +15,76 @@ import {
   usePreparationCommissions,
 } from "../features/monthlyPreparation/useMonthlyPreparation";
 
-const Page = styled.section`
-  min-width: 0;
-  display: grid;
-  gap: .55rem;
+const PreparationLayout = createGlobalStyle`
+  main:has(> div > [data-monthly-preparation]) {
+    min-width: 0;
+    min-height: 0;
+    padding: .75rem clamp(.75rem, 2vw, 2rem);
+  }
+
+  @media (min-width: 900px) and (min-height: 650px) {
+    main:has(> div > [data-monthly-preparation]) > div {
+      height: 100%;
+      min-height: 0;
+    }
+  }
 `;
 
-const Summary = styled.div`
+const Page = styled.section`
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+
+  @media (min-width: 900px) and (min-height: 650px) {
+    flex: 1;
+  }
+`;
+
+const Toolbar = styled.div`
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .3rem 1rem;
-  font-size: 1.35rem;
+  justify-content: space-between;
+  gap: .35rem 1rem;
+`;
+
+const Title = styled(Heading)`
+  font-size: clamp(1.5rem, 1.6vw, 2rem);
+  line-height: 1.2;
+  font-weight: 600;
+  text-align: left;
+`;
+
+const Results = styled.div`
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+
+  @media (min-width: 900px) and (min-height: 650px) {
+    flex: 1;
+  }
+`;
+
+const Summary = styled.div`
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  font-size: 1.25rem;
+`;
+
+const Counts = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .85rem;
 `;
 
 const Notice = styled.div`
@@ -84,7 +142,7 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
     : null;
 
   return (
-    <>
+    <Results>
       <MonthlyPreparationCommissionDecisions event={event} commission={commission} />
       {visibleGroups.length === 0 ? <Empty resourceName="догађај" /> : (
         <MonthlyPreparationTable groups={visibleGroups} tipd={data.tipd}
@@ -92,23 +150,25 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
           onSelect={(group, item) => setSelection({ event: eventKey(group), item: item?.id_pi_dd })} />
       )}
       <Summary>
-        <span>Догађаји: <strong>{data.totalGroups}</strong></span>
-        <span>Ставке: <strong>{data.totalRows}</strong></span>
-        {rowNumber != null && <span>Ред: <strong>{rowNumber}</strong></span>}
-        {search && <span>Пронађени догађаји: <strong>{groups.length}</strong></span>}
-        {fetching && <span role="status" aria-label="Освежавање података"><SpinnerMini /></span>}
+        <Counts>
+          <span>Догађаји: <strong>{data.totalGroups}</strong></span>
+          <span>Ставке: <strong>{data.totalRows}</strong></span>
+          {rowNumber != null && <span>Ред: <strong>{rowNumber}</strong></span>}
+          {search && <span>Пронађени догађаји: <strong>{groups.length}</strong></span>}
+          {fetching && <span role="status" aria-label="Освежавање података"><SpinnerMini /></span>}
+        </Counts>
         <MonthlyPreparationPagination page={currentPage} pageCount={pageCount} onPageChange={changePage}
           pageSize={pageSize} onPageSizeChange={onPageSizeChange} />
       </Summary>
       <MonthlyPreparationDetails selected={selected} commission={commission} tipd={data.tipd} />
-    </>
+    </Results>
   );
 }
 
 export default function MonthlyPreparation() {
   const [period, setPeriod] = useState(initialPeriod);
   const [filter, setFilter] = useState("");
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(20);
   const commissions = usePreparationCommissions();
   const year = Number(period.year);
   const validYear = /^\d{1,4}$/.test(period.year) && year >= 1 && year <= 9999
@@ -123,10 +183,13 @@ export default function MonthlyPreparation() {
   const commission = data?.aktivnaKomisija ?? commissions.data?.aktivnaKomisija;
 
   return (
-    <Page>
-      <Heading as="h1">Припрема месечног извештаја</Heading>
-      <MonthlyPreparationControls period={period} points={supportedPoints} filter={filter} onFilterChange={setFilter}
-        onPeriodChange={(field, value) => setPeriod((current) => ({ ...current, [field]: value }))} />
+    <Page data-monthly-preparation>
+      <PreparationLayout />
+      <Toolbar>
+        <Title>Припрема месечног извештаја</Title>
+        <MonthlyPreparationControls period={period} points={supportedPoints} filter={filter} onFilterChange={setFilter}
+          onPeriodChange={(field, value) => setPeriod((current) => ({ ...current, [field]: value }))} />
+      </Toolbar>
       {!validYear && <Notice role="status">Унесите годину од 1 до 9999. Децембар 9999. није доступан.</Notice>}
       {errorQuery ? (
         <Notice role="alert">

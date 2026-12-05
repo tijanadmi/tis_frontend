@@ -2,11 +2,17 @@ import styled from "styled-components";
 
 const ScrollArea = styled.div`
   max-width: 100%;
-  max-height: clamp(14rem, 40vh, 36rem);
+  max-height: 65dvh;
+  min-height: 0;
   overflow: auto;
   border: 1px solid var(--color-grey-200);
   border-radius: var(--border-radius-sm);
   background: var(--color-grey-0);
+
+  @media (min-width: 900px) and (min-height: 650px) {
+    flex: 1 1 0;
+    max-height: none;
+  }
 `;
 
 const Table = styled.table`
@@ -47,11 +53,7 @@ const Stack = styled.span`
   & > span + span { color: var(--color-grey-600); }
 `;
 
-const commissionColumns = {
-  "2": { name: "ЗАМ", duration: false },
-  "3": { name: "ВНО", duration: true },
-  "4": { name: "ДВ", duration: true },
-};
+export const preparationCommissionNames = ["UP", "ZAM", "VN", "DV", "TSU", "TK", "...", "AUT"];
 
 const choiceDescriptions = {
   "1": "Изабран",
@@ -85,8 +87,10 @@ function eventTime(value, fullDate) {
 }
 
 export default function MonthlyPreparationTable({ groups, tipd, commission, selected, onSelect }) {
-  const effective = tipd === 1 ? commissionColumns[commission.sifra] : undefined;
+  const effectiveType = tipd === 1 && ["2", "3", "4"].includes(commission.sifra);
+  const effectiveDuration = effectiveType && commission.sifra !== "2";
   const choiceIndex = Number(commission.sifra) - 1;
+  const commissionName = preparationCommissionNames[choiceIndex];
 
   function rowProps(event, item, first) {
     const isCurrent = selected?.event === event && selected?.item === item;
@@ -119,11 +123,11 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
             <th scope="col">Датум извештаја</th>
             {tipd === 4 ? <th scope="col">МРЦ</th> : <>
               <th scope="col">Почетак / крај</th>
-              <th scope="col">Трајање{effective?.duration && <> ({effective.name})</>}</th>
+              <th scope="col">Трајање{effectiveDuration && <> ({commissionName})</>}</th>
               <th scope="col">Објекат</th>
               {tipd === 1 && <>
                 <th scope="col">ТРАФО/ДВ СТРАНА</th>
-                <th scope="col">Врста догађаја{effective && <> ({effective.name})</>} /<br />временски услови</th>
+                <th scope="col">Врста догађаја{effectiveType && <> ({commissionName})</>} /<br />временски услови</th>
                 <th scope="col">Група узрока / узрок</th>
               </>}
               {tipd === 2 && <>
@@ -151,9 +155,9 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
             }
             return event.stavke.map((item, index) => {
               const original = item.original;
-              const values = effective ? item.korekcijePoKomisiji?.[commission.sifra] : undefined;
+              const values = effectiveType ? item.korekcijePoKomisiji?.[commission.sifra] : undefined;
               const eventType = values?.nazvrpd ?? values?.id_s_vrpd ?? original.nazvrpd;
-              const duration = (effective?.duration ? values?.trajanje : undefined) ?? original.trajanje;
+              const duration = (effectiveDuration ? values?.trajanje : undefined) ?? original.trajanje;
               return (
                 <tr key={item.id_pi_dd} {...rowProps(event, item, index === 0)}>
                   {choiceCell}
