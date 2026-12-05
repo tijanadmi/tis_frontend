@@ -22,9 +22,11 @@ const Decision = styled.div`
   > span:first-child { font-weight: 600; }
 
   &[aria-current="true"] {
-    background: var(--color-brand-100);
+    background: #e0e7ff;
+    color: #1f2937;
     border-color: var(--color-brand-600);
     font-weight: 600;
+    & > span:last-child { border-bottom-color: #667085; }
   }
 `;
 

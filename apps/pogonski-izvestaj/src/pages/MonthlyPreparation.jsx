@@ -4,7 +4,6 @@ import Heading from "@tis/ui/Heading";
 import Button from "@tis/ui/Button";
 import Spinner from "@tis/ui/Spinner";
 import SpinnerMini from "@tis/ui/SpinnerMini";
-import Empty from "@tis/ui/Empty";
 import MonthlyPreparationControls, {
   MonthlyPreparationPagination,
 } from "../features/monthlyPreparation/MonthlyPreparationControls";
@@ -14,6 +13,8 @@ import {
   useMonthlyPreparation,
   usePreparationCommissions,
 } from "../features/monthlyPreparation/useMonthlyPreparation";
+
+import { eventTime, preparationItemValues, reportDate } from "../features/monthlyPreparation/preparationDisplay";
 
 const PreparationLayout = createGlobalStyle`
   main:has(> div > [data-monthly-preparation]) {
@@ -101,11 +102,11 @@ const Splitter = styled.div`
   &::before {
     content: "";
     width: 100%;
-    border-top: 1px solid var(--color-grey-300);
+    border-top: 1px solid var(--color-grey-500);
   }
 
   &:hover::before, &:focus-visible::before {
-    border-color: var(--color-brand-600);
+    border-color: var(--color-grey-800);
   }
 `;
 
@@ -142,14 +143,22 @@ function initialPeriod() {
   return { year: String(previousMonth.getFullYear()), month: previousMonth.getMonth() + 1, tipd: 1 };
 }
 
-function matchesEvent(event, filter) {
-  const groupValues = [event.kljuc.id1, event.kljuc.datizv, event.mrc, event.tekst, event.opist4];
+function matchesEvent(event, filter, tipd, commissionCode) {
   const matches = (value) => value?.toLocaleLowerCase("sr").includes(filter);
-  return groupValues.some(matches) || event.stavke.some((item) => [
-    item.id2, item.opis, item.original.ob_sif, item.original.nazob,
-    item.original.polje_trafo, item.original.polje, item.original.nazvrpd,
-    item.original.uzrok1, item.original.razlog,
-  ].some(matches));
+  const { datizv, id1 } = event.kljuc;
+  if ([id1, datizv, reportDate(datizv), event.mrc, event.tekst, event.opist4].some(matches)) return true;
+
+  return event.stavke.some((item) => {
+    const original = item.original;
+    const { eventType, duration, note } = preparationItemValues(item, tipd, commissionCode);
+    return [
+      item.id2, item.opis, original.ob_sif, original.nazob, original.polje_trafo, original.polje,
+      original.nazvrpd, eventType, original.vrem_usl, original.gruzr1, original.gruzr2,
+      original.uzrok1, original.razlog, original.grraz, note, original.trajanje, duration,
+      original.vrepoc, original.vrezav, reportDate(original.vrepoc), reportDate(original.vrezav),
+      eventTime(original.vrepoc, tipd === 3), eventTime(original.vrezav, tipd === 3),
+    ].some(matches);
+  });
 }
 
 function eventKey(event) {
@@ -206,7 +215,10 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
   const [selection, setSelection] = useState(null);
 
   const search = filter.trim().toLocaleLowerCase("sr");
-  const groups = search ? data.dogadjaji.filter((event) => matchesEvent(event, search)) : data.dogadjaji;
+  const groups = search ? data.dogadjaji.filter((event) => matchesEvent(event, search, data.tipd, commission.sifra)) : data.dogadjaji;
+  const foundRows = search && data.tipd !== 4
+    ? groups.reduce((count, group) => count + group.stavke.length, 0)
+    : 0;
   const pageCount = Math.max(1, Math.ceil(groups.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visibleGroups = groups.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -227,7 +239,9 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
 
   const tablePane = (
     <TablePane>
-      {visibleGroups.length === 0 ? <Empty resourceName="догађај" /> : (
+      {visibleGroups.length === 0 ? <Notice role="status">{data.dogadjaji.length === 0
+        ? "Нема догађаја за изабрани период."
+        : "Нема догађаја који одговарају критеријуму претраге."}</Notice> : (
         <MonthlyPreparationTable groups={visibleGroups} tipd={data.tipd}
           commission={commission} selected={selected}
           onSelect={(group, item) => setSelection({ event: eventKey(group), item: item?.id_pi_dd })} />
@@ -238,6 +252,7 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
           {data.tipd !== 4 && <span>Ставке: <strong>{data.totalRows}</strong></span>}
           {rowNumber != null && <span>Ред: <strong>{rowNumber}</strong></span>}
           {search && <span>Пронађени догађаји: <strong>{groups.length}</strong></span>}
+          {search && data.tipd !== 4 && <span>Пронађене ставке: <strong>{foundRows}</strong></span>}
           {fetching && <span role="status" aria-label="Освежавање података"><SpinnerMini /></span>}
         </Counts>
         <MonthlyPreparationPagination page={currentPage} pageCount={pageCount} onPageChange={changePage}

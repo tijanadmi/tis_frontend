@@ -53,7 +53,8 @@ const PageButton = styled(ButtonIcon)`
   place-items: center;
   padding: .2rem;
 
-  & svg { width: 1.6rem; height: 1.6rem; }
+  & svg { width: 1.6rem; height: 1.6rem; color: var(--color-grey-800); }
+  &:focus-visible { outline: 2px solid var(--color-grey-700); outline-offset: 2px; }
   &:disabled { opacity: .4; cursor: default; background: transparent; }
 `;
 
