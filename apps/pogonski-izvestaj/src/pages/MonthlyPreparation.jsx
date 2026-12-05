@@ -1,17 +1,15 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import styled from "styled-components";
 import Heading from "@tis/ui/Heading";
 import Button from "@tis/ui/Button";
 import Spinner from "@tis/ui/Spinner";
 import SpinnerMini from "@tis/ui/SpinnerMini";
 import Empty from "@tis/ui/Empty";
-import { PAGE_SIZE } from "@tis/utils/constants";
 import MonthlyPreparationControls, {
-  MonthlyPreparationFilter,
   MonthlyPreparationPagination,
 } from "../features/monthlyPreparation/MonthlyPreparationControls";
 import MonthlyPreparationTable from "../features/monthlyPreparation/MonthlyPreparationTable";
-import MonthlyPreparationDetails from "../features/monthlyPreparation/MonthlyPreparationDetails";
+import MonthlyPreparationDetails, { MonthlyPreparationCommissionDecisions } from "../features/monthlyPreparation/MonthlyPreparationDetails";
 import {
   useMonthlyPreparation,
   usePreparationCommissions,
@@ -20,14 +18,14 @@ import {
 const Page = styled.section`
   min-width: 0;
   display: grid;
-  gap: .85rem;
+  gap: .55rem;
 `;
 
 const Summary = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .5rem 1.25rem;
+  gap: .3rem 1rem;
   font-size: 1.35rem;
 `;
 
@@ -61,16 +59,15 @@ function eventKey(event) {
   return JSON.stringify(event.kljuc);
 }
 
-function PreparationResults({ data, commission, fetching }) {
+function PreparationResults({ data, commission, fetching, filter, pageSize, onPageSizeChange }) {
   const [page, setPage] = useState(1);
-  const [filter, setFilter] = useState("");
   const [selection, setSelection] = useState(null);
 
   const search = filter.trim().toLocaleLowerCase("sr");
   const groups = search ? data.dogadjaji.filter((event) => matchesEvent(event, search)) : data.dogadjaji;
-  const pageCount = Math.max(1, Math.ceil(groups.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(groups.length / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const visibleGroups = groups.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const visibleGroups = groups.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const matchingEvent = selection && visibleGroups.find((event) => eventKey(event) === selection.event);
   const event = matchingEvent || visibleGroups[0];
   const matchingItem = matchingEvent?.stavke.find((item) => item.id_pi_dd === selection.item);
@@ -81,35 +78,37 @@ function PreparationResults({ data, commission, fetching }) {
     setSelection(null);
   }
 
-  function changeFilter(value) {
-    setFilter(value);
-    changePage(1);
-  }
+  const rowNumber = event
+    ? groups.slice(0, groups.indexOf(event)).reduce((count, group) => count + (data.tipd === 4 ? 1 : group.stavke.length), 0)
+      + (selected.item?.redniBrojStavke ?? 1)
+    : null;
 
   return (
     <>
+      <MonthlyPreparationCommissionDecisions event={event} commission={commission} />
+      {visibleGroups.length === 0 ? <Empty resourceName="догађај" /> : (
+        <MonthlyPreparationTable groups={visibleGroups} tipd={data.tipd}
+          commission={commission} selected={selected}
+          onSelect={(group, item) => setSelection({ event: eventKey(group), item: item?.id_pi_dd })} />
+      )}
       <Summary>
         <span>Догађаји: <strong>{data.totalGroups}</strong></span>
         <span>Ставке: <strong>{data.totalRows}</strong></span>
+        {rowNumber != null && <span>Ред: <strong>{rowNumber}</strong></span>}
         {search && <span>Пронађени догађаји: <strong>{groups.length}</strong></span>}
         {fetching && <span role="status" aria-label="Освежавање података"><SpinnerMini /></span>}
+        <MonthlyPreparationPagination page={currentPage} pageCount={pageCount} onPageChange={changePage}
+          pageSize={pageSize} onPageSizeChange={onPageSizeChange} />
       </Summary>
-      {data.totalGroups > 0 && <MonthlyPreparationFilter value={filter} onChange={changeFilter} />}
-      {visibleGroups.length === 0 ? <Empty resourceName="догађај" /> : (
-        <>
-          <MonthlyPreparationTable groups={visibleGroups} tipd={data.tipd}
-            commission={commission} selected={selected}
-            onSelect={(group, item) => setSelection({ event: eventKey(group), item: item?.id_pi_dd })} />
-          <MonthlyPreparationPagination page={currentPage} pageCount={pageCount} onPageChange={changePage} />
-          <MonthlyPreparationDetails selected={selected} commission={commission} tipd={data.tipd} />
-        </>
-      )}
+      <MonthlyPreparationDetails selected={selected} commission={commission} tipd={data.tipd} />
     </>
   );
 }
 
 export default function MonthlyPreparation() {
   const [period, setPeriod] = useState(initialPeriod);
+  const [filter, setFilter] = useState("");
+  const [pageSize, setPageSize] = useState(10);
   const commissions = usePreparationCommissions();
   const year = Number(period.year);
   const validYear = /^\d{1,4}$/.test(period.year) && year >= 1 && year <= 9999
@@ -126,9 +125,8 @@ export default function MonthlyPreparation() {
   return (
     <Page>
       <Heading as="h1">Припрема месечног извештаја</Heading>
-      <MonthlyPreparationControls period={period} points={supportedPoints}
+      <MonthlyPreparationControls period={period} points={supportedPoints} filter={filter} onFilterChange={setFilter}
         onPeriodChange={(field, value) => setPeriod((current) => ({ ...current, [field]: value }))} />
-      {commission && <Summary>Активна комисија: <strong>{commission.naziv} ({commission.sifra})</strong></Summary>}
       {!validYear && <Notice role="status">Унесите годину од 1 до 9999. Децембар 9999. није доступан.</Notice>}
       {errorQuery ? (
         <Notice role="alert">
@@ -138,8 +136,9 @@ export default function MonthlyPreparation() {
       ) : commissions.isLoading || (validYear && dataQuery.isLoading) ? (
         <div role="status" aria-label="Учитавање података"><Spinner /></div>
       ) : validYear && data && (
-        <PreparationResults key={`${year}-${period.month}-${period.tipd}`}
-          data={data} commission={commission} fetching={dataQuery.isFetching} />
+        <PreparationResults key={`${year}-${period.month}-${period.tipd}-${pageSize}-${filter}`}
+          data={data} commission={commission} fetching={dataQuery.isFetching}
+          filter={filter} pageSize={pageSize} onPageSizeChange={setPageSize} />
       )}
     </Page>
   );

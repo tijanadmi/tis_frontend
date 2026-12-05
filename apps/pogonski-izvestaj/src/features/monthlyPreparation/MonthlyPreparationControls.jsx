@@ -35,7 +35,7 @@ const months = [
   "Јул", "Август", "Септембар", "Октобар", "Новембар", "Децембар",
 ].map((label, index) => ({ value: index + 1, label }));
 
-export default function MonthlyPreparationControls({ period, points, onPeriodChange }) {
+export default function MonthlyPreparationControls({ period, points, onPeriodChange, filter, onFilterChange }) {
   const [yearDraft, setYearDraft] = useState(period.year);
   return (
     <Bar>
@@ -58,24 +58,23 @@ export default function MonthlyPreparationControls({ period, points, onPeriodCha
         <Select options={points.map((point) => ({ value: point, label: `Т${point}` }))}
           value={period.tipd} onChange={(event) => onPeriodChange("tipd", Number(event.target.value))} />
       </Field>
+      <Field>
+        Претрага догађаја
+        <FilterInput type="search" value={filter} onChange={(event) => onFilterChange(event.target.value)} />
+      </Field>
     </Bar>
   );
 }
 
-export function MonthlyPreparationFilter({ value, onChange }) {
-  return (
-    <Field>
-      Претрага догађаја
-      <FilterInput type="search" value={value} onChange={(event) => onChange(event.target.value)} />
-    </Field>
-  );
-}
-
-export function MonthlyPreparationPagination({ page, pageCount, onPageChange }) {
-  if (pageCount <= 1) return null;
+export function MonthlyPreparationPagination({ page, pageCount, onPageChange, pageSize, onPageSizeChange }) {
 
   return (
     <PageBar aria-label="Странице догађаја">
+      <label>
+        Група по страници{" "}
+        <Select value={pageSize} options={[5, 10, 20, 50].map((size) => ({ value: size, label: String(size) }))}
+          onChange={(event) => onPageSizeChange(Number(event.target.value))} />
+      </label>
       <Button size="small" variation="secondary" disabled={page === 1}
         onClick={() => onPageChange(page - 1)}>Претходна</Button>
       <span>Страница {page} од {pageCount}</span>
