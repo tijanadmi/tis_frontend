@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import styled, { createGlobalStyle } from "styled-components";
 import Heading from "@tis/ui/Heading";
 import Button from "@tis/ui/Button";
@@ -70,6 +70,45 @@ const Results = styled.div`
   }
 `;
 
+const SplitArea = styled.div`
+  display: grid;
+  min-width: 0;
+  height: max(30rem, 72dvh);
+  grid-template-rows: minmax(10rem, var(--table-share)) auto minmax(6rem, var(--details-share));
+
+  @media (min-width: 900px) and (min-height: 650px) {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 17rem;
+  }
+`;
+
+const TablePane = styled.div`
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+`;
+
+const Splitter = styled.div`
+  display: grid;
+  place-items: center;
+  height: 1.2rem;
+  cursor: row-resize;
+  touch-action: none;
+
+  &::before {
+    content: "";
+    width: 100%;
+    border-top: 1px solid var(--color-grey-300);
+  }
+
+  &:hover::before, &:focus-visible::before {
+    border-color: var(--color-brand-600);
+  }
+`;
+
 const Summary = styled.div`
   flex-shrink: 0;
   display: flex;
@@ -84,7 +123,7 @@ const Counts = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem .85rem;
+  gap: .25rem 1.35rem;
 `;
 
 const Notice = styled.div`
@@ -117,7 +156,52 @@ function eventKey(event) {
   return JSON.stringify(event.kljuc);
 }
 
-function PreparationResults({ data, commission, fetching, filter, pageSize, onPageSizeChange }) {
+const minTableShare = 15;
+const maxTableShare = 85;
+
+function PreparationSplitter({ tableShare, onResize }) {
+  const dragOffset = useRef(0);
+
+  function resize(value) {
+    onResize(Math.max(minTableShare, Math.min(maxTableShare, value)));
+  }
+
+  return (
+    <Splitter
+      role="separator"
+      aria-label="Висина табеле"
+      aria-orientation="horizontal"
+      aria-valuemin={minTableShare}
+      aria-valuemax={maxTableShare}
+      aria-valuenow={Math.round(tableShare)}
+      tabIndex={0}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        dragOffset.current = event.clientY - event.currentTarget.getBoundingClientRect().top;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        const handle = event.currentTarget;
+        if (!handle.hasPointerCapture(event.pointerId)) return;
+        const area = handle.parentElement.getBoundingClientRect();
+        resize(100 * (event.clientY - area.top - dragOffset.current) / (area.height - handle.offsetHeight));
+      }}
+      onKeyDown={(event) => {
+        const values = {
+          ArrowUp: tableShare - 5,
+          ArrowDown: tableShare + 5,
+          Home: minTableShare,
+          End: maxTableShare,
+        };
+        if (!Object.hasOwn(values, event.key)) return;
+        event.preventDefault();
+        resize(values[event.key]);
+      }}
+    />
+  );
+}
+
+function PreparationResults({ data, commission, fetching, filter, pageSize, onPageSizeChange, tableShare, onResize }) {
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState(null);
 
@@ -141,9 +225,8 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
       + (selected.item?.redniBrojStavke ?? 1)
     : null;
 
-  return (
-    <Results>
-      <MonthlyPreparationCommissionDecisions event={event} commission={commission} />
+  const tablePane = (
+    <TablePane>
       {visibleGroups.length === 0 ? <Empty resourceName="догађај" /> : (
         <MonthlyPreparationTable groups={visibleGroups} tipd={data.tipd}
           commission={commission} selected={selected}
@@ -152,7 +235,7 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
       <Summary>
         <Counts>
           <span>Догађаји: <strong>{data.totalGroups}</strong></span>
-          <span>Ставке: <strong>{data.totalRows}</strong></span>
+          {data.tipd !== 4 && <span>Ставке: <strong>{data.totalRows}</strong></span>}
           {rowNumber != null && <span>Ред: <strong>{rowNumber}</strong></span>}
           {search && <span>Пронађени догађаји: <strong>{groups.length}</strong></span>}
           {fetching && <span role="status" aria-label="Освежавање података"><SpinnerMini /></span>}
@@ -160,7 +243,19 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
         <MonthlyPreparationPagination page={currentPage} pageCount={pageCount} onPageChange={changePage}
           pageSize={pageSize} onPageSizeChange={onPageSizeChange} />
       </Summary>
-      <MonthlyPreparationDetails selected={selected} commission={commission} tipd={data.tipd} />
+    </TablePane>
+  );
+
+  return (
+    <Results>
+      <MonthlyPreparationCommissionDecisions event={event} commission={commission} />
+      {selected ? (
+        <SplitArea style={{ "--table-share": tableShare + "fr", "--details-share": (100 - tableShare) + "fr" }}>
+          {tablePane}
+          <PreparationSplitter tableShare={tableShare} onResize={onResize} />
+          <MonthlyPreparationDetails selected={selected} commission={commission} tipd={data.tipd} />
+        </SplitArea>
+      ) : tablePane}
     </Results>
   );
 }
@@ -169,6 +264,7 @@ export default function MonthlyPreparation() {
   const [period, setPeriod] = useState(initialPeriod);
   const [filter, setFilter] = useState("");
   const [pageSize, setPageSize] = useState(20);
+  const [tableShare, setTableShare] = useState(76);
   const commissions = usePreparationCommissions();
   const year = Number(period.year);
   const validYear = /^\d{1,4}$/.test(period.year) && year >= 1 && year <= 9999
@@ -201,7 +297,8 @@ export default function MonthlyPreparation() {
       ) : validYear && data && (
         <PreparationResults key={`${year}-${period.month}-${period.tipd}-${pageSize}-${filter}`}
           data={data} commission={commission} fetching={dataQuery.isFetching}
-          filter={filter} pageSize={pageSize} onPageSizeChange={setPageSize} />
+          filter={filter} pageSize={pageSize} onPageSizeChange={setPageSize}
+          tableShare={tableShare} onResize={setTableShare} />
       )}
     </Page>
   );
