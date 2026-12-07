@@ -63,20 +63,22 @@ const months = [
   "Јул", "Август", "Септембар", "Октобар", "Новембар", "Децембар",
 ].map((label, index) => ({ value: index + 1, label }));
 
-export default function MonthlyPreparationControls({ period, points, onPeriodChange, filter, onFilterChange }) {
+export default function MonthlyPreparationControls({ period, points, onPeriodChange, filter, onFilterChange, periodLocked }) {
   const [yearDraft, setYearDraft] = useState(period.year);
   return (
     <Bar>
       <Field>
         Месец
-        <Select options={months} value={period.month}
+        <Select options={months} value={period.month} disabled={periodLocked}
           onChange={(event) => onPeriodChange("month", Number(event.target.value))} />
       </Field>
       <Field>
         Година
-        <YearInput inputMode="numeric" value={yearDraft}
+        <YearInput inputMode="numeric" value={yearDraft} disabled={periodLocked}
           onChange={(event) => setYearDraft(event.target.value)}
-          onBlur={() => onPeriodChange("year", yearDraft)}
+          onBlur={() => {
+            if (!onPeriodChange("year", yearDraft)) setYearDraft(period.year);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
           }} />

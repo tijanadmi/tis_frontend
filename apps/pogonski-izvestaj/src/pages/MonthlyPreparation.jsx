@@ -8,6 +8,8 @@ import MonthlyPreparationControls, {
   MonthlyPreparationPagination,
 } from "../features/monthlyPreparation/MonthlyPreparationControls";
 import MonthlyPreparationTable from "../features/monthlyPreparation/MonthlyPreparationTable";
+import MonthlyPreparationEditToolbar from "../features/monthlyPreparation/MonthlyPreparationEditToolbar";
+import { usePreparationEditSession } from "../features/monthlyPreparation/usePreparationEditSession";
 import MonthlyPreparationDetails, { MonthlyPreparationCommissionDecisions } from "../features/monthlyPreparation/MonthlyPreparationDetails";
 import {
   useMonthlyPreparation,
@@ -292,6 +294,16 @@ export default function MonthlyPreparation() {
   const errorQuery = commissions.isError ? commissions : (validYear && dataQuery.isError ? dataQuery : null);
   const data = dataQuery.data;
   const commission = data?.aktivnaKomisija ?? commissions.data?.aktivnaKomisija;
+  const editSession = usePreparationEditSession({
+    year, month: period.month, tipd: period.tipd, commission: commission?.sifra,
+    enabled: commissions.isSuccess && validYear && supportedPoints.includes(period.tipd) && Boolean(commission),
+  });
+
+  function changePeriod(field, value) {
+    if (field !== "tipd" && value !== period[field] && !editSession.canChangePeriod()) return false;
+    setPeriod((current) => ({ ...current, [field]: value }));
+    return true;
+  }
 
   return (
     <Page data-monthly-preparation>
@@ -299,8 +311,9 @@ export default function MonthlyPreparation() {
       <Toolbar>
         <Title>Припрема месечног извештаја</Title>
         <MonthlyPreparationControls period={period} points={supportedPoints} filter={filter} onFilterChange={setFilter}
-          onPeriodChange={(field, value) => setPeriod((current) => ({ ...current, [field]: value }))} />
+          onPeriodChange={changePeriod} periodLocked={editSession.periodLocked} />
       </Toolbar>
+      {(editSession.periodLocked || (validYear && commission)) && <MonthlyPreparationEditToolbar session={editSession} commission={commission} />}
       {!validYear && <Notice role="status">Унесите годину од 1 до 9999. Децембар 9999. није доступан.</Notice>}
       {errorQuery ? (
         <Notice role="alert">
