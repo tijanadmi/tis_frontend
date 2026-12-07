@@ -244,3 +244,107 @@ test("edit guard fails synchronously after expiry, loss of connectivity or chang
   session.setOnline(false);
   assert.equal(session.canEditNow(june, 1, "2"), false);
 });
+
+const saveDraft = { ...june, tipd: 1, commission: "2" };
+const saved = { idOperacije: "test-result", izmenjenoDogadjaja: 1, izmenjenoStavki: 0, izmenjenoPolja: 1 };
+const noOp = { idOperacije: null, izmenjenoDogadjaja: 0, izmenjenoStavki: 0, izmenjenoPolja: 0 };
+
+test("SAVE is single-flight, pauses new heartbeats and retains the same lock after commit", async () => {
+  const pendingSave = pending();
+  const sent = [];
+  const { session, calls, advance } = fixture({
+    submitSave(draft, sentToken) { sent.push([draft, sentToken]); return pendingSave.promise; },
+  });
+  await session.start(june, 1, "2");
+  let confirmed = 0;
+  const attempt = session.save(saveDraft, () => { confirmed++; });
+  assert.equal(session.getSnapshot().phase, "saving");
+  assert.equal(await session.save(saveDraft), null);
+  assert.equal(await session.finish(false), false);
+  assert.equal(session.canEditNow(june, 1, "2"), false);
+  advance(31_000);
+  assert.equal(calls.some(([name]) => name === "heartbeat" || name === "release"), false);
+  assert.deepEqual(sent, [[saveDraft, token]]);
+  pendingSave.resolve(saved);
+  assert.deepEqual(await attempt, { result: saved, refreshed: true });
+  assert.equal(confirmed, 1);
+  assert.equal(session.getSnapshot().phase, "editing");
+  assert.deepEqual(calls.filter(([name]) => name === "heartbeat"), [["heartbeat", june, token]]);
+});
+
+test("confirmed no-op clears before a failing refetch and retry only reads", async () => {
+  let reads = 0;
+  let saves = 0;
+  let confirmed = 0;
+  const { session } = fixture({
+    async submitSave() { saves++; return noOp; },
+    async refreshPoint() {
+      reads++;
+      if (reads === 2) {
+        assert.equal(confirmed, 1);
+        throw new Error("GET unavailable");
+      }
+    },
+  });
+  await session.start(june, 1, "2");
+  assert.deepEqual(await session.save(saveDraft, () => { confirmed++; }), { result: noOp, refreshed: false });
+  assert.equal(session.canEditNow(june, 1, "2"), false);
+  assert.equal(await session.refreshForEditing(), true);
+  assert.equal(saves, 1);
+  assert.equal(session.canEditNow(june, 1, "2"), true);
+});
+
+test("SAVE timeout aborts once, leaves outcome unconfirmed and does not retry", async () => {
+  let sends = 0;
+  const { session, advance } = fixture({
+    submitSave(_draft, _token, signal) {
+      sends++;
+      return new Promise((_resolve, reject) => signal.addEventListener("abort",
+        () => reject({ code: "network_error", outcomeUnknown: true }), { once: true }));
+    },
+  });
+  await session.start(june, 1, "2");
+  const attempt = session.save(saveDraft);
+  advance(120_000);
+  await assert.rejects(attempt, { outcomeUnknown: true });
+  assert.equal(sends, 1);
+});
+
+test("definitive loss blocks SAVE and stale result cannot notify an unmounted page", async () => {
+  const lost = fixture({ async submitSave() { throw { code: "lock_invalid_or_expired" }; } });
+  await lost.session.start(june, 1, "2");
+  await assert.rejects(lost.session.save(saveDraft), { code: "lock_invalid_or_expired" });
+  assert.equal(lost.session.getSnapshot().phase, "lost");
+  assert.equal(await lost.session.save(saveDraft), null);
+
+  const delayed = pending();
+  const { session } = fixture({ submitSave: () => delayed.promise });
+  await session.start(june, 1, "2");
+  const attempt = session.save(saveDraft, () => assert.fail("notified stale page"));
+  session.detach();
+  delayed.resolve(saved);
+  assert.equal(await attempt, null);
+});
+
+test("heartbeat already in flight cannot confirm the session during SAVE", async () => {
+  const beat = pending();
+  const pendingSave = pending();
+  let beats = 0;
+  const { session, advance } = fixture({
+    heartbeat(period) {
+      beats++;
+      return beats === 1 ? beat.promise : Promise.resolve({ locked: true, period, expiresInSeconds: 300 });
+    },
+    submitSave: () => pendingSave.promise,
+  });
+  await session.start(june, 1, "2");
+  advance(30_000);
+  const attempt = session.save(saveDraft);
+  beat.resolve({ locked: true, period: june, expiresInSeconds: 300 });
+  await settle();
+  assert.equal(session.getSnapshot().phase, "saving");
+  assert.equal(beats, 1);
+  pendingSave.resolve(saved);
+  await attempt;
+  assert.equal(beats, 2);
+});

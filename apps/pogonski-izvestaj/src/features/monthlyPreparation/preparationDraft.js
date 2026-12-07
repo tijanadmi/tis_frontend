@@ -174,3 +174,62 @@ export function projectPreparationDraft(events, draft, eventTypes = []) {
     return projected;
   });
 }
+
+export function preparationDraftFingerprint(draft) {
+  const entries = [...draft.changes].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  return JSON.stringify([draft.year, draft.month, draft.tipd, draft.commission,
+    entries.map(([key, { original, value }]) => [key, original, value])]);
+}
+
+export function findPreparationDraftConflict(draft, conflict) {
+  if (!conflict?.kljuc) return null;
+  return [...draft.changes.values()].find(({ key, itemId, field }) =>
+    preparationGroupKey(key) === preparationGroupKey(conflict.kljuc) &&
+    itemId === (conflict.id_pi_dd ?? null) && field === conflict.polje) ?? null;
+}
+
+export function dropPreparationDraftChange(draft, change) {
+  const changes = new Map(draft.changes);
+  const { datizv, id_s_tipd, id1 } = change.key;
+  changes.delete(JSON.stringify([datizv, id_s_tipd, id1, change.itemId, change.field]));
+  return { ...draft, changes };
+}
+
+export function findPreparationDraftTarget(draft, change, events) {
+  const event = events?.find(({ kljuc }) => preparationGroupKey(kljuc) === preparationGroupKey(change.key));
+  const item = change.itemId === null ? null : event?.stavke.find(({ id_pi_dd }) => id_pi_dd === change.itemId);
+  if (!event || (change.itemId !== null && !item) ||
+      !canEditPreparationField(draft.commission, draft.tipd, item ? "item" : "event", change.field)) return null;
+  const value = readRawValue(event, item, draft.commission, change.field);
+  return isPreparationRawValue(value) ? { event, value } : null;
+}
+
+export function rebasePreparationDraftChange(draft, change, events) {
+  const target = findPreparationDraftTarget(draft, change, events);
+  if (!target) throw new PreparationDraftError("target_not_editable", change.key);
+  return setPreparationDraftValue(dropPreparationDraftChange(draft, change), {
+    event: target.event, itemId: change.itemId, field: change.field, value: change.value,
+  });
+}
+
+export function rebasePreparationDraft(draft, events) {
+  return [...draft.changes.values()].reduce((next, change) =>
+    rebasePreparationDraftChange(next, change, events), draft);
+}
+
+export function validatePreparationDraft(draft) {
+  try {
+    // The validated token length is fixed. The real token is only serialized at dispatch.
+    serializePreparationBatch(draft, "00000000000000000000000000000000");
+    return null;
+  } catch (error) {
+    if (!(error instanceof PreparationDraftError)) throw error;
+    return error.code;
+  }
+}
+
+export function preparationLeaveChoices({ dirty, canSave, saving }) {
+  if (saving) return [];
+  if (!dirty) return ["continue"];
+  return [...(canSave ? ["save"] : []), "discard", "stay"];
+}

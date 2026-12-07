@@ -12,6 +12,12 @@ import {
 import {
   buildPreparationBatch,
   createPreparationDraft,
+  dropPreparationDraftChange,
+  findPreparationDraftConflict,
+  preparationDraftFingerprint,
+  preparationLeaveChoices,
+  rebasePreparationDraft,
+  rebasePreparationDraftChange,
   matchesPreparationDraft,
   projectPreparationDraft,
   serializePreparationBatch,
@@ -203,4 +209,36 @@ test("draft projection keeps T4 group-only and context comparison rejects other 
   for (const override of [{ month: 3 }, { year: 2021 }, { tipd: 3 }, { commission: "3" }]) {
     assert.equal(matchesPreparationDraft(edited, { ...context, ...override }), false);
   }
+});
+
+test("conflict rebase changes only the explicitly resolved original and rejects missing targets", () => {
+  const initial = setPreparationDraftValue(draft(), { event, field: "tekst", value: "Локални текст" });
+  const submitted = setPreparationDraftValue(initial, { event, itemId, field: "opis", value: "Локални опис" });
+  const conflict = findPreparationDraftConflict(submitted, { kljuc: key, id_pi_dd: itemId, polje: "opis" });
+  const current = { ...event, tekst: "Текст у бази", stavke: [{ ...event.stavke[0], opis: "Опис у бази" }] };
+  const resolved = rebasePreparationDraftChange(submitted, conflict, [current]);
+  assert.equal([...submitted.changes.values()][1].original, "изворни опис");
+  assert.equal([...resolved.changes.values()][0].original, "");
+  assert.equal([...resolved.changes.values()][1].original, "Опис у бази");
+  assert.equal(dropPreparationDraftChange(submitted, conflict).changes.size, 1);
+  assert.throws(() => rebasePreparationDraftChange(submitted, conflict, []), { code: "target_not_editable" });
+});
+
+test("unknown batch fingerprint ignores entry order and rebase removes already-matching fields only by explicit action", () => {
+  const initial = setPreparationDraftValue(draft(), { event, field: "tekst", value: "Текст" });
+  const submitted = setPreparationDraftValue(initial, { event, itemId, field: "opis", value: "Опис" });
+  const reverse = { ...submitted, changes: new Map([...submitted.changes].reverse()) };
+  assert.equal(preparationDraftFingerprint(submitted), preparationDraftFingerprint(reverse));
+  assert.equal(preparationDraftFingerprint(submitted), preparationDraftFingerprint(rebasePreparationDraft(submitted, [event])));
+  const rebased = rebasePreparationDraft(submitted, [{ ...event, tekst: "Текст" }]);
+  assert.equal(rebased.changes.size, 1);
+  assert.equal(submitted.changes.size, 2);
+  assert.notEqual(preparationDraftFingerprint(submitted), preparationDraftFingerprint(rebased));
+});
+
+test("local continuation choices expose save only for a ready draft and block actions during SAVE", () => {
+  assert.deepEqual(preparationLeaveChoices({ dirty: false, canSave: false, saving: false }), ["continue"]);
+  assert.deepEqual(preparationLeaveChoices({ dirty: true, canSave: false, saving: false }), ["discard", "stay"]);
+  assert.deepEqual(preparationLeaveChoices({ dirty: true, canSave: true, saving: false }), ["save", "discard", "stay"]);
+  assert.deepEqual(preparationLeaveChoices({ dirty: true, canSave: true, saving: true }), []);
 });

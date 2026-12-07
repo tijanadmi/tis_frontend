@@ -6,8 +6,8 @@ import { PreparationAPIError, readPreparationResponse, sendPreparationMutation }
 
 const API_URL = import.meta.env.VITE_BACKEND_URL;
 
-async function readPreparation(path, signal) {
-  const response = await apiFetch(`${API_URL}${path}`, { signal });
+async function readPreparation(path, signal, fresh) {
+  const response = await apiFetch(`${API_URL}${path}`, { signal, ...(fresh && { cache: "no-store" }) });
   if (!response.ok) {
     const messages = {
       401: "Пријавите се поново да бисте приступили припреми.",
@@ -26,9 +26,9 @@ export function getPreparationCommissions(signal) {
   return readPreparation("/mesecni/priprema/komisije", signal);
 }
 
-export function getMonthlyPreparation({ year, month, tipd }, signal) {
+export function getMonthlyPreparation({ year, month, tipd }, signal, { fresh = false } = {}) {
   const query = new URLSearchParams({ year, month, tipd });
-  return readPreparation(`/mesecni/priprema?${query}`, signal);
+  return readPreparation(`/mesecni/priprema?${query}`, signal, fresh);
 }
 
 const lockPath = "/mesecni/priprema/lock";

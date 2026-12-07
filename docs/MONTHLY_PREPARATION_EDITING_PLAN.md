@@ -48,3 +48,19 @@ Draft živi u stranici iznad prikaza rezultata i vezan je za period, tačku i ko
 Dugme SAVE je onemogućeno. Promena tačke sa draft-om zahteva potvrdu odbacivanja ili ostanak na istoj tački. Mesec i godina su zaključani dok traje sesija. Završetak sesije sa draft-om zahteva prethodno eksplicitno odbacivanje uz potvrdu. Privremeno upozorenje pre reload-a ili zatvaranja taba zavisi od podrške browsera. Sidebar, Back/Forward, odjava i druge SPA navigacije još nemaju zajedničku zaštitu. Taj obuhvat, SAVE i konflikti pripadaju 91.7.E.
 
 Dopunjeni su izolovani testovi za grupni izbor, CLOB i očuvanje sirovog originala, projekciju efektivne vrednosti, reset korekcije, T4 i sinhronu zabranu izmene nakon isteka ili promene konteksta. Statički pregled i git diff --check prošli su. Node, npm i Go testovi, build, vet, instalacije, serveri i Oracle provere nisu pokretani. Faze 91.7.B–D ostaju otvorene za verifikaciju izvršavanjem na poslovnom računaru. 91.7.E zahteva odobrenje.
+
+## Odobrena podela 91.7.E
+
+| Korak | Obim |
+| --- | --- |
+| 91.7.E.1 | SAVE, konflikti, nepoznat ishod i lokalne potvrde za tačku, period i završetak |
+| 91.7.E.2 | Analiza navigacije, routinga, zajedničkog layout-a i odjave |
+| 91.7.E.3 | Kompletna zaštita navigacije nakon odobrenja analize |
+
+**91.7.E.1 je implementirana, ali izvršavanje testova još nije verifikovano.** SAVE šalje jedan atomski batch svih lokalnih izmena aktivne tačke, uključujući redove izvan pretrage i trenutne stranice. Pre slanja ponavlja validaciju veličine finalnog UTF-8 JSON-a. Snapshot poslatog draft-a ostaje u memoriji. Dok je zahtev u toku, lokalna promena tačke, perioda, polja i release su blokirani. Postojeći heartbeat može da se završi, a njegova prethodna potvrda se ne primenjuje na SAVE. Nova potvrda čeka završetak slanja. Klijentski rok od dva minuta pokreće otkazivanje čekanja. Oracle upis i dalje može imati nepoznat ishod.
+
+Potvrđeni 200 briše poslati draft, prikazuje brojače ili no-op i ponovo čita podatke bez HTTP keša. Editovanje čeka i sveže podatke i potvrđen lease. Neuspešan GET posle uspešnog SAVE-a prikazuje zaseban status i ručno ponovno čitanje. Konflikt zadržava ceo draft i odvojeno čita stanje baze. Prvi konflikt može se odbaciti ili eksplicitno pripremiti sa svežim originalom. Ostali originali se zadržavaju. Nestali cilj ne može se ponovo pripremiti.
+
+Nepotvrđen ishod čuva draft i prikazuje ID operacije ako je vraćen. Isti batch blokira se u memoriji otvorene forme, nezavisno od redosleda izmena. Poređenje vrednosti nema status potvrde commita. Razrešenje zahteva svež GET, potvrđen lease i eksplicitno odbacivanje ili pripremu drugačijeg draft-a. Ako se lease izgubi, korisnik može eksplicitno pokušati da ga ponovo preuzme za isti period uz zadržavanje draft-a. Nijedna akcija u dijalogu ne šalje SAVE. Lokalni dijalog nudi sačuvaj i nastavi, odbaci i nastavi ili ostani. Planirani release ili prelazak posle SAVE-a sledi samo nakon potvrđenog 200. T1–T4 zadržavaju isti lock pri prelasku unutar perioda.
+
+Pripremljeni su testovi sa kontrolisanim pozivima i virtuelnim satom za uspešan SAVE, no-op, čitanje posle potvrđenog commita, dupli zahtev, heartbeat, timeout, gubitak lease-a, stale odgovor, konfliktni draft, blokadu istog nepoznatog batch-a i lokalne opcije nastavka. Statički pregled i git diff --check prošli su. Node, npm i Go testovi, build, vet, instalacije, razvojni serveri i Oracle provere nisu pokretani. 91.7.B–D takođe čekaju izvršavanje testova. BrowserRouter, zajednički layout i odjava ostaju u postojećem režimu. Sidebar i Back/Forward ostaju predmet odobrenja 91.7.E.2.

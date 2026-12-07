@@ -6,6 +6,7 @@ import {
   getPreparationLock,
   heartbeatPreparationLock,
   releasePreparationLock,
+  savePreparationChanges,
 } from "../../services/apiMMPreparation";
 import { createPreparationEditSession } from "./preparationEditSession";
 import { preparationQueryKeys, usePreparationLockStatus } from "./useMonthlyPreparation";
@@ -17,6 +18,7 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
     acquire: acquirePreparationLock,
     heartbeat: heartbeatPreparationLock,
     release: releasePreparationLock,
+    submitSave: savePreparationChanges,
     readStatus: getPreparationLock,
     statusChanged: ({ year, month }) => {
       void queryClient.invalidateQueries({ queryKey: preparationQueryKeys.lock(year, month), exact: true });
@@ -29,7 +31,7 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
         staleTime: 0,
         retry: false,
         queryFn: async ({ signal }) => {
-          const data = await getMonthlyPreparation({ ...period, tipd: point }, signal);
+          const data = await getMonthlyPreparation({ ...period, tipd: point }, signal, { fresh: true });
           if (data?.period?.year !== period.year || data.period.month !== period.month ||
               data.tipd !== point || data.aktivnaKomisija?.sifra !== expectedCommission) {
             throw new Error("preparation_context_changed");
@@ -84,7 +86,13 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
     start: () => {
       if (canStart) void controller.start({ year, month }, tipd, commission);
     },
-    finish: () => void controller.finish(hasDraft),
+    finish: controller.finish,
+    recoverLease: async () => {
+      if (!enabled || controller.getSnapshot().phase !== "lost" || !controller.getSnapshot().online) return;
+      if (await controller.finish(false)) await controller.start({ year, month }, tipd, commission);
+    },
+    save: controller.save,
+    refreshForEditing: controller.refreshForEditing,
     recheck: () => {
       controller.recheck();
       void status.refetch();

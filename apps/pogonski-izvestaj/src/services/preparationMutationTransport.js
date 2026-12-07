@@ -88,10 +88,11 @@ export async function readPreparationResponse(response) {
 
 function validMutationResponse(payload, kind) {
   if (kind === "save") {
-    return payload && (payload.idOperacije === null || isOperationID(payload.idOperacije)) &&
-      ["izmenjenoDogadjaja", "izmenjenoStavki", "izmenjenoPolja"].every(
-        (field) => Number.isSafeInteger(payload[field]) && payload[field] >= 0,
-      );
+    const counts = ["izmenjenoDogadjaja", "izmenjenoStavki", "izmenjenoPolja"];
+    if (!payload || counts.some((field) => !Number.isSafeInteger(payload[field]) || payload[field] < 0)) return false;
+    return payload.idOperacije === null ? counts.every((field) => payload[field] === 0)
+      : isOperationID(payload.idOperacije) && payload.izmenjenoPolja > 0 &&
+        payload.izmenjenoDogadjaja + payload.izmenjenoStavki > 0;
   }
   return payload?.locked === true && (kind !== "acquire" || isPreparationLockToken(payload.lockToken));
 }

@@ -9,6 +9,8 @@ import MonthlyPreparationControls, {
 } from "../features/monthlyPreparation/MonthlyPreparationControls";
 import MonthlyPreparationTable from "../features/monthlyPreparation/MonthlyPreparationTable";
 import MonthlyPreparationEditToolbar from "../features/monthlyPreparation/MonthlyPreparationEditToolbar";
+import MonthlyPreparationConflictDialog, { MonthlyPreparationLeaveDialog } from "../features/monthlyPreparation/MonthlyPreparationConflictDialog";
+import { getMonthlyPreparation } from "../services/apiMMPreparation";
 import { usePreparationEditSession } from "../features/monthlyPreparation/usePreparationEditSession";
 import MonthlyPreparationDetails, { MonthlyPreparationCommissionDecisions } from "../features/monthlyPreparation/MonthlyPreparationDetails";
 import {
@@ -20,6 +22,12 @@ import {
 import { eventTime, preparationItemValues, reportDate } from "../features/monthlyPreparation/preparationDisplay";
 import {
   createPreparationDraft,
+  dropPreparationDraftChange,
+  findPreparationDraftConflict,
+  preparationDraftFingerprint,
+  rebasePreparationDraft,
+  rebasePreparationDraftChange,
+  validatePreparationDraft,
   matchesPreparationDraft,
   preparationGroupKey,
   projectPreparationDraft,
@@ -287,12 +295,52 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
   );
 }
 
+const saveErrors = {
+  invalid_request: "Захтев за чување није исправан.",
+  invalid_field_value: "Проверите вредност измењених поља.",
+  payload_too_large: "Захтев прелази 20 MiB.",
+  unauthenticated: "Пријавите се поново пре наставка.",
+  preparation_forbidden: "Немате право за чување измена.",
+  field_forbidden: "Немате право измене једног од поља.",
+  ambiguous_profile: "Пронађено је више профила за месечну припрему.",
+  lock_invalid_or_expired: "Закључавање више није важеће.",
+  lock_busy: "Подаци су тренутно заузети.",
+  target_not_editable: "Догађај или ставка више нису доступни за измену.",
+  service_unavailable: "Сервис је привремено недоступан.",
+  internal_error: "Захтев за чување није могао да се обради.",
+};
+
+function PreparationSaveNotice({ notice, onRefresh }) {
+  if (notice.error) return <Notice role="alert">{saveErrors[notice.error] ?? saveErrors.internal_error}</Notice>;
+  if (notice.refreshing) return <Notice role="status">Чување је потврђено. Освежавање података…</Notice>;
+  const { result, refreshed } = notice;
+  return (
+    <Notice role="status">
+      <span>{result.idOperacije ? "Измене су сачуване." : "Нема промена за упис."}{" "}
+        Догађаји: {result.izmenjenoDogadjaja} · Ставке: {result.izmenjenoStavki} · Поља: {result.izmenjenoPolja}
+        {!refreshed && " Освежавање података није успело."}</span>
+      {!refreshed &&
+        <Button type="button" size="small" variation="secondary" onClick={onRefresh}>Учитај поново</Button>}
+    </Notice>
+  );
+}
+
 export default function MonthlyPreparation() {
   const [period, setPeriod] = useState(initialPeriod);
   const [filter, setFilter] = useState("");
   const [pageSize, setPageSize] = useState(20);
   const [tableShare, setTableShare] = useState(76);
   const [local, setLocal] = useState({ draft: null, error: false });
+  const [saving, setSaving] = useState(false);
+  const [saveNotice, setSaveNotice] = useState(null);
+  const [leaveAction, setLeaveAction] = useState(null);
+  const [resolution, setResolution] = useState(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryRead, setRecoveryRead] = useState(null);
+  const recoveryRevision = useRef(0);
+  const actionInFlight = useRef(false);
+  const continuationInFlight = useRef(false);
+  const blockedBatches = useRef(new Set());
   const dirtyCount = local.draft?.changes.size ?? 0;
   const hasDraft = dirtyCount > 0;
   const commissions = usePreparationCommissions();
@@ -316,39 +364,177 @@ export default function MonthlyPreparation() {
   const context = { year, month: period.month, tipd: period.tipd, commission: commission?.sifra };
   const draftMatches = matchesPreparationDraft(local.draft, context);
   const canEdit = editSession.canEdit && dataQuery.isSuccess && Boolean(data) &&
-    (!dirtyCount || draftMatches);
+    !saving && !resolution && (!dirtyCount || draftMatches);
+  const draftError = useMemo(() => hasDraft ? validatePreparationDraft(local.draft) : null, [hasDraft, local.draft]);
+  const blocked = useMemo(() => hasDraft && blockedBatches.current.size > 0 && blockedBatches.current.has(preparationDraftFingerprint(local.draft)),
+    [hasDraft, local.draft]);
+  const canSave = canEdit && hasDraft && !draftError && !blocked;
+  const canResolve = Boolean(recoveryRead?.events && recoveryRead.target === resolution &&
+    editSession.canEdit && draftMatches && !saving);
   const lov = usePreparationEventTypes(period.tipd,
-    canEdit && canEditPreparationField(commission?.sifra, period.tipd, "item", "vrstaDogadjaja"));
+    (canEdit || Boolean(resolution)) && canEditPreparationField(commission?.sifra, period.tipd, "item", "vrstaDogadjaja"));
   const projectedEvents = useMemo(() => data && projectPreparationDraft(data.dogadjaji,
     draftMatches ? local.draft : null, lov.data?.vrste), [data, draftMatches, local.draft, lov.data]);
 
   useEffect(() => {
-    if (!hasDraft) return;
+    if (!hasDraft && !saving) return;
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [hasDraft]);
+  }, [hasDraft, saving]);
+
+  useEffect(() => () => { recoveryRevision.current++; }, []);
+
+  async function readRecovery(target) {
+    const revision = ++recoveryRevision.current;
+    setRecoveryRead({ target, events: null, loading: true });
+    try {
+      const { draft } = target;
+      const fresh = await getMonthlyPreparation(draft, undefined, { fresh: true });
+      const freshContext = { ...fresh.period, tipd: fresh.tipd, commission: fresh.aktivnaKomisija?.sifra };
+      if (!matchesPreparationDraft(draft, freshContext)) throw new Error("context_changed");
+      if (revision === recoveryRevision.current) setRecoveryRead({ target, events: fresh.dogadjaji });
+    } catch {
+      if (revision === recoveryRevision.current) setRecoveryRead({ target, events: null, error: true });
+    }
+  }
+
+  function openRecovery(target) {
+    if (!target) return;
+    setRecoveryOpen(true);
+    void readRecovery(target);
+  }
+
+  function closeRecovery() {
+    recoveryRevision.current++;
+    setRecoveryOpen(false);
+    setRecoveryRead(null);
+  }
+
+  function settleRecovery(rebase) {
+    if (!resolution || actionInFlight.current) return;
+    const unknown = resolution.kind === "unknown";
+    const events = recoveryRead?.target === resolution ? recoveryRead.events : null;
+    if ((unknown || rebase) && (!events || !draftMatches || !editSession.canEditNow())) return;
+    try {
+      let next;
+      if (unknown) {
+        next = rebase ? rebasePreparationDraft(resolution.draft, events) : null;
+        if (rebase && blockedBatches.current.has(preparationDraftFingerprint(next))) return;
+      } else {
+        if (!resolution.entry) return;
+        next = rebase ? rebasePreparationDraftChange(local.draft, resolution.entry, events)
+          : dropPreparationDraftChange(local.draft, resolution.entry);
+      }
+      setLocal({ draft: next, error: false });
+      setResolution(null);
+      setSaveNotice(null);
+      closeRecovery();
+      // Fresh data was read separately on purpose. Read again into the normal
+      // query and revalidate the lease before enabling further business edits.
+      editSession.refreshForEditing();
+    } catch {
+      setRecoveryRead({ target: resolution, events: null, error: true });
+    }
+  }
+
+  function clearLocal() {
+    setLocal({ draft: null, error: false });
+    setResolution(null);
+    closeRecovery();
+  }
 
   function discardDraft() {
-    if (!dirtyCount) return true;
-    if (!window.confirm("Да ли желите да одбаците све локалне измене?")) return false;
-    setLocal({ draft: null, error: false });
-    return true;
+    if (actionInFlight.current || resolution?.kind === "unknown") return;
+    if (hasDraft && window.confirm("Да ли желите да одбаците све локалне измене?")) {
+      clearLocal();
+      setSaveNotice(null);
+    }
+  }
+
+  async function continueWith(action) {
+    if (continuationInFlight.current) return false;
+    continuationInFlight.current = true;
+    try {
+      const changesPoint = action.kind === "field" && action.field === "tipd";
+      if (!changesPoint && (action.kind === "finish" || !editSession.canChangePeriod())) {
+        const released = await editSession.finish(false);
+        if (!released) return false;
+      }
+      if (action.kind === "field") setPeriod((current) => ({ ...current, [action.field]: action.value }));
+      return true;
+    } finally {
+      continuationInFlight.current = false;
+    }
+  }
+
+  function requestAction(action) {
+    if (actionInFlight.current || continuationInFlight.current || resolution?.kind === "unknown") return false;
+    if (hasDraft) {
+      setLeaveAction(action);
+      return false;
+    }
+    void continueWith(action);
+    return false;
   }
 
   function changePeriod(field, value) {
     if (value === period[field]) return true;
-    if (field !== "tipd" && !editSession.canChangePeriod()) return false;
-    if (!discardDraft()) return false;
-    setPeriod((current) => ({ ...current, [field]: value }));
-    return true;
+    return requestAction({ kind: "field", field, value });
+  }
+
+  async function discardAndContinue() {
+    if (!leaveAction || actionInFlight.current || resolution?.kind === "unknown") return;
+    const action = leaveAction;
+    setLeaveAction(null);
+    clearLocal();
+    setSaveNotice(null);
+    await continueWith(action);
+  }
+
+  async function saveChanges(action = null) {
+    if (!canSave || !editSession.canEditNow() || actionInFlight.current || continuationInFlight.current) return;
+    const submitted = local.draft;
+    if (validatePreparationDraft(submitted) || blockedBatches.current.has(preparationDraftFingerprint(submitted))) return;
+    actionInFlight.current = true;
+    setSaving(true);
+    setLeaveAction(null);
+    setSaveNotice(null);
+    try {
+      const outcome = await editSession.save(submitted, () => {
+        // The write is confirmed. Clear immediately, even if the follow-up GET hangs.
+        clearLocal();
+        setSaveNotice({ refreshing: true });
+      });
+      if (!outcome) return;
+      const { result, refreshed } = outcome;
+      setSaveNotice({ result, refreshed });
+      if (action) await continueWith(action);
+    } catch (error) {
+      if (error?.outcomeUnknown) {
+        blockedBatches.current.add(preparationDraftFingerprint(submitted));
+        const target = { kind: "unknown", draft: submitted, operationId: error.operationId };
+        setResolution(target);
+        openRecovery(target);
+      } else if (error?.code === "original_value_conflict") {
+        const target = { kind: "conflict", draft: submitted,
+          entry: findPreparationDraftConflict(submitted, error.conflicts?.[0]) };
+        setResolution(target);
+        openRecovery(target);
+      } else {
+        setSaveNotice({ error: error?.code ?? "internal_error" });
+      }
+    } finally {
+      actionInFlight.current = false;
+      setSaving(false);
+    }
   }
 
   function editValue(event, itemId, field, value) {
-    if (!canEdit || !editSession.canEditNow()) return;
+    if (!canEdit || actionInFlight.current || !editSession.canEditNow()) return;
     const key = eventKey(event);
     const serverEvent = data.dogadjaji.find((candidate) => eventKey(candidate) === key);
     if (!serverEvent) return;
@@ -369,11 +555,36 @@ export default function MonthlyPreparation() {
       <Toolbar>
         <Title>Припрема месечног извештаја</Title>
         <MonthlyPreparationControls period={period} points={supportedPoints} filter={filter} onFilterChange={setFilter}
-          onPeriodChange={changePeriod} periodLocked={editSession.periodLocked} />
+          onPeriodChange={changePeriod} disabled={saving || editSession.phase === "releasing" || resolution?.kind === "unknown"}
+          periodLocked={["acquiring", "acquire_unknown", "releasing"].includes(editSession.phase)} />
       </Toolbar>
       {(editSession.periodLocked || dirtyCount > 0 || (validYear && commission)) &&
         <MonthlyPreparationEditToolbar session={editSession} commission={commission}
-          dirtyCount={dirtyCount} onDiscard={discardDraft} />}
+          dirtyCount={dirtyCount} onDiscard={discardDraft} canSave={canSave} saving={saving}
+          onSave={() => void saveChanges()} onFinish={() => requestAction({ kind: "finish" })}
+          resolution={resolution} onRecovery={() => openRecovery(resolution)} onRecoverLease={() => {
+            recoveryRevision.current++;
+            setRecoveryRead(null);
+            void editSession.recoverLease();
+          }} />}
+      {draftError && hasDraft && <Notice role="alert">{draftError === "payload_too_large"
+        ? "Нацрт прелази 20 MiB." : "Исправите неважеће вредности пре чувања."}</Notice>}
+      {blocked && <Notice role="alert">Исти захтев са непотврђеним исходом не може поново да се пошаље.</Notice>}
+      {saveNotice && <PreparationSaveNotice notice={saveNotice} onRefresh={async () => {
+        const refreshed = await editSession.refreshForEditing();
+        if (refreshed) setSaveNotice((current) => current === saveNotice ? { ...current, refreshed } : current);
+      }} />}
+      {leaveAction && <MonthlyPreparationLeaveDialog canSave={canSave} saving={saving}
+        onSave={() => void saveChanges(leaveAction)} onDiscard={() => void discardAndContinue()}
+        onStay={() => setLeaveAction(null)} />}
+      {resolution && recoveryOpen && <MonthlyPreparationConflictDialog resolution={resolution}
+        events={recoveryRead?.events} eventTypes={lov.data?.vrste ?? []} loading={recoveryRead?.loading}
+        readError={recoveryRead?.error} canResolve={canResolve}
+        onRead={() => {
+          editSession.recheck();
+          void readRecovery(resolution);
+        }} onDrop={() => settleRecovery(false)}
+        onRebase={() => settleRecovery(true)} onDismiss={closeRecovery} />}
       {local.error && <Notice role="alert">Локална измена није могла да се примени на изабрано поље.</Notice>}
       {!validYear && <Notice role="status">Унесите годину од 1 до 9999. Децембар 9999. није доступан.</Notice>}
       {errorQuery && (

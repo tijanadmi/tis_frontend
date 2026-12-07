@@ -18,6 +18,7 @@ const Bar = styled.div`
 
 const notices = {
   acquiring: "Преузимање закључавања…",
+  saving: "Чување измена је у току…",
   acquire_unknown: "Исход преузимања није потврђен. Сачекајте истек могућег закључавања, па проверите стање.",
   verifying: "Закључавање је преузето. Учитавање података за измене…",
   uncertain: "Закључавање није потврђено. Измене су привремено онемогућене.",
@@ -48,7 +49,9 @@ function describe(session) {
   return session.status ? "Режим прегледа · период је слободан" : "Провера закључавања…";
 }
 
-export default function MonthlyPreparationEditToolbar({ session, commission, dirtyCount, onDiscard }) {
+export default function MonthlyPreparationEditToolbar({
+  session, commission, dirtyCount, onDiscard, canSave, saving, onSave, onFinish, resolution, onRecovery, onRecoverLease,
+}) {
   const canRecheck = session.phase === "review" || session.phase === "uncertain" ||
     session.phase === "acquire_unknown" || session.code === "refresh_failed";
 
@@ -60,20 +63,26 @@ export default function MonthlyPreparationEditToolbar({ session, commission, dir
         {session.phase !== "review" && session.status?.locked && session.status.owner?.fullName &&
           <> · Власник закључавања: {session.status.owner.fullName}</>}
       </span>
-      <Button type="button" size="small" disabled={!session.canStart} onClick={session.start}>
+      <Button type="button" size="small" disabled={saving || !session.canStart} onClick={session.start}>
         Започни измене
       </Button>
-      <Button type="button" size="small" disabled title="Чување измена још није доступно">
-        Сачувај измене
+      <Button type="button" size="small" disabled={!canSave || saving} onClick={onSave}>
+        {saving ? "Чување измена…" : "Сачувај измене"}
       </Button>
       {dirtyCount > 0 && <>
-        <span role="status">Локално измењених поља: <strong>{dirtyCount}</strong>. За завршетак измена прво одбаците нацрт.</span>
-        <Button type="button" size="small" variation="secondary" onClick={onDiscard}>Одбаци измене</Button>
+        <span role="status">Локално измењених поља: <strong>{dirtyCount}</strong>.</span>
+        <Button type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown"} onClick={onDiscard}>Одбаци измене</Button>
       </>}
-      <Button type="button" size="small" variation="secondary" disabled={!session.canFinish} onClick={session.finish}>
+      <Button type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown" || !(session.canFinish ||
+          (dirtyCount > 0 && ["editing", "verifying", "uncertain", "lost"].includes(session.phase)))} onClick={onFinish}>
         Заврши измене
       </Button>
-      {canRecheck && (
+      {session.phase === "lost" && dirtyCount > 0 && <Button type="button" size="small" variation="secondary"
+        disabled={saving || !session.online} onClick={onRecoverLease}>Поново преузми закључавање</Button>}
+      {resolution && <Button type="button" size="small" variation="secondary" disabled={saving} onClick={onRecovery}>
+        {resolution.kind === "unknown" ? "Провери исход чувања" : "Упореди конфликт"}
+      </Button>}
+      {canRecheck && !saving && (
         <Button type="button" size="small" variation="secondary" onClick={session.recheck}>
           Провери стање
         </Button>

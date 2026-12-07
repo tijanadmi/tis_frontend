@@ -1,0 +1,150 @@
+import { useEffect, useId, useRef } from "react";
+import styled from "styled-components";
+import Button from "@tis/ui/Button";
+import { findPreparationDraftTarget, preparationLeaveChoices } from "./preparationDraft";
+
+const Window = styled.dialog`
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(64rem, 94vw);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 1.5rem;
+  color: var(--color-grey-800);
+  background: var(--color-grey-0);
+  border: 1px solid var(--color-grey-300);
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--shadow-lg);
+
+  &::backdrop { background: var(--backdrop-color); }
+  h3 { margin-block-end: .65rem; }
+  p { margin-block: .4rem; }
+  dt { margin-top: .35rem; font-weight: 600; }
+  dd { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10rem; overflow: auto; }
+  article + article { border-top: 1px solid var(--color-grey-300); margin-top: .7rem; padding-top: .6rem; }
+`;
+
+const Actions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: 1rem;
+  button:disabled { opacity: .55; cursor: not-allowed; }
+`;
+
+function Dialog({ title, onDismiss, children }) {
+  const ref = useRef(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  return (
+    <Window ref={ref} aria-labelledby={titleId} onCancel={(event) => {
+      event.preventDefault();
+      onDismiss();
+    }}>
+      <h3 id={titleId}>{title}</h3>
+      {children}
+    </Window>
+  );
+}
+
+const fieldNames = {
+  izborKomisije: "Избор комисије",
+  tekst: "Текст догађаја",
+  opisT4: "Опис Т4",
+  opis: "Опис ставке",
+  napomena: "Напомена",
+  vrstaDogadjaja: "Врста догађаја",
+  trajanje: "Трајање",
+};
+
+function describeValue(value, field, eventTypes) {
+  if (value === null) return "Празно (NULL)";
+  if (value === "") return "Празан текст";
+  if (value === " ") return "Један размак";
+  if (field === "izborKomisije" && value === "1") return "1 — изабран";
+  if (field === "izborKomisije" && value === "0") return "0 — разматран, није изабран";
+  if (field === "vrstaDogadjaja") {
+    const choice = eventTypes.find(({ id }) => id === value);
+    if (choice) return `${choice.sifra} — ${choice.naziv}`;
+    return `Врста са ID ${value}`;
+  }
+  return value;
+}
+
+function Comparison({ entry, current, eventTypes }) {
+  return (
+    <article>
+      <strong>{fieldNames[entry.field]}</strong>
+      <p>Догађај {entry.key.id1} · {entry.key.datizv}
+        {entry.itemId !== null && <> · Ставка {entry.itemId}</>}</p>
+      <dl>
+        <dt>Првобитна вредност</dt><dd>{describeValue(entry.original, entry.field, eventTypes)}</dd>
+        <dt>Тренутна вредност у бази</dt><dd>{current
+          ? describeValue(current.value, entry.field, eventTypes)
+          : "Није потврђена или запис више није доступан."}</dd>
+        <dt>Ваша измена</dt><dd>{describeValue(entry.value, entry.field, eventTypes)}</dd>
+      </dl>
+    </article>
+  );
+}
+
+export default function MonthlyPreparationConflictDialog({
+  resolution, events, eventTypes, loading, readError, canResolve, onRead, onDrop, onRebase, onDismiss,
+}) {
+  const unknown = resolution.kind === "unknown";
+  const entries = unknown ? [...resolution.draft.changes.values()] : (resolution.entry ? [resolution.entry] : []);
+  const targets = entries.map((entry) => findPreparationDraftTarget(resolution.draft, entry, events));
+  const requiresChangedBatch = unknown && targets.every((target, index) => target?.value === entries[index].original);
+
+  return (
+    <Dialog title={unknown ? "Исход чувања није потврђен" : "Подаци су у међувремену измењени"} onDismiss={onDismiss}>
+      {unknown && <>
+        <p>Поновно слање истог захтева је блокирано. Поклапање вредности не потврђује исход чувања.</p>
+        {resolution.operationId && <p>ID операције: {resolution.operationId}</p>}
+        {events && requiresChangedBatch &&
+          <p>Вредности су исте као првобитне. Исти захтев не може поново да се припреми.</p>}
+      </>}
+      {!unknown && entries.length === 0 && <p>Конфликтно поље није могло да се идентификује.</p>}
+      {loading && <p role="status">Учитавање тренутних података…</p>}
+      {readError && <p role="alert">Тренутни подаци нису могли да се потврде.</p>}
+      {entries.map((entry, index) => (
+        <Comparison key={JSON.stringify([entry.key, entry.itemId, entry.field])}
+          entry={entry} current={targets[index]} eventTypes={eventTypes} />
+      ))}
+      <Actions>
+        <Button type="button" size="small" disabled={loading} onClick={onRead}>Прочитај тренутне податке</Button>
+        <Button type="button" size="small" variation="secondary"
+          disabled={loading || (unknown ? !canResolve : entries.length === 0)} onClick={onDrop}>
+          {unknown ? "Одбаци нацрт и прихвати тренутне податке" : "Одбаци конфликтну измену"}
+        </Button>
+        <Button type="button" size="small" variation="secondary"
+          disabled={loading || !canResolve || !entries.length || targets.some((target) => !target) || requiresChangedBatch}
+          onClick={onRebase}>
+          {unknown ? "Припреми нови нацрт" : "Припреми измену на основу тренутне вредности"}
+        </Button>
+        <Button type="button" size="small" variation="secondary" onClick={onDismiss}>Затвори</Button>
+      </Actions>
+    </Dialog>
+  );
+}
+
+export function MonthlyPreparationLeaveDialog({ canSave, saving, onSave, onDiscard, onStay }) {
+  const choices = preparationLeaveChoices({ dirty: true, canSave, saving });
+  return (
+    <Dialog title="Имате несачуване измене" onDismiss={onStay}>
+      <p>Изаберите шта желите да урадите пре наставка.</p>
+      <Actions>
+        {choices.includes("save") && <Button type="button" size="small" onClick={onSave}>Сачувај и настави</Button>}
+        <Button type="button" size="small" variation="secondary" disabled={!choices.includes("discard")}
+          onClick={onDiscard}>Одбаци измене и настави</Button>
+        <Button type="button" size="small" variation="secondary" disabled={!choices.includes("stay")} onClick={onStay}>Остани</Button>
+      </Actions>
+    </Dialog>
+  );
+}

@@ -1,5 +1,6 @@
 const heartbeatInterval = 30_000;
 const leaseDuration = 300_000;
+const saveTimeout = 120_000;
 
 const lostCodes = new Set(["lock_invalid_or_expired", "preparation_forbidden", "ambiguous_profile", "unauthenticated"]);
 
@@ -16,12 +17,13 @@ function confirmedExpiry(response, period, sentAt) {
 }
 
 export function createPreparationEditSession({
-  acquire, heartbeat, release, refreshPoint, readStatus, statusChanged,
+  acquire, heartbeat, release, submitSave, refreshPoint, readStatus, statusChanged,
   now = Date.now, schedule = setTimeout, unschedule = clearTimeout,
 }) {
   const listeners = new Set();
   let state = { phase: "review", online: true, readyPoint: null, expiresAt: null, code: null };
   let attached = false;
+  let attachmentRevision = 0;
   let online = true;
   let point = null;
   let lease = null;
@@ -57,7 +59,9 @@ export function createPreparationEditSession({
 
   function updatePhase(session) {
     if (!current(session) || session.ending || session.lost) return;
-    if (!online || !session.confirmed || now() >= session.expiresAt) {
+    if (session.saving) {
+      publish("saving");
+    } else if (!online || !session.confirmed || now() >= session.expiresAt) {
       publish("uncertain", online ? "lease_unconfirmed" : "offline");
     } else {
       publish(session.readyPoint === point ? "editing" : "verifying", session.readCode);
@@ -78,7 +82,7 @@ export function createPreparationEditSession({
         updatePhase(session);
       }, remaining);
     }
-    if (online && !heartbeatInFlight) {
+    if (online && !heartbeatInFlight && !session.saving) {
       heartbeatTimer = schedule(() => {
         void confirmLease(session, false);
       }, Math.max(0, session.nextHeartbeatAt - now()));
@@ -101,10 +105,11 @@ export function createPreparationEditSession({
       session.readCode = "refresh_failed";
     }
     updatePhase(session);
+    return session.readyPoint === requestedPoint;
   }
 
   async function confirmLease(session, revalidate) {
-    if (!current(session) || session.ending || session.lost) return;
+    if (!current(session) || session.ending || session.lost || session.saving) return;
     if (revalidate) {
       session.confirmed = false;
       updatePhase(session);
@@ -202,9 +207,59 @@ export function createPreparationEditSession({
     }
   }
 
+  function canEditNow(period, requestedPoint, commission) {
+    return Boolean(attached && online && state.phase === "editing" && lease?.confirmed &&
+      !lease.ending && !lease.lost && !lease.saving && now() < lease.expiresAt &&
+      lease.readyPoint === requestedPoint && samePeriod(lease.period, period) && lease.commission === commission);
+  }
+
+  async function save(draft, onConfirmed) {
+    const session = lease;
+    if (!canEditNow(draft, draft.tipd, draft.commission)) return null;
+    const revision = attachmentRevision;
+    session.saving = true;
+    session.contactRevision++;
+    session.readRevision++;
+    armTimers(session);
+    updatePhase(session);
+
+    const abort = new AbortController();
+    const timeout = schedule(() => abort.abort(), saveTimeout);
+    let result;
+    try {
+      result = await submitSave(draft, session.token, abort.signal);
+    } catch (error) {
+      if (!current(session) || revision !== attachmentRevision) return null;
+      if (lostCodes.has(error?.code) || error?.code === "field_forbidden") {
+        session.lost = true;
+        session.confirmed = false;
+        publish("lost", error.code);
+        statusChanged(session.period);
+      }
+      throw error;
+    } finally {
+      unschedule(timeout);
+      session.saving = false;
+      if (current(session) && !session.lost) {
+        session.confirmed = false;
+        session.nextHeartbeatAt = now();
+        if (result) session.readyPoint = null;
+        updatePhase(session);
+        void confirmLease(session, true);
+        armTimers(session);
+      }
+    }
+
+    if (!current(session) || revision !== attachmentRevision) return null;
+    onConfirmed?.(result);
+    const refreshed = await loadPoint(session);
+    if (!current(session) || revision !== attachmentRevision) return null;
+    return { result, refreshed: refreshed === true };
+  }
+
   async function finish(hasDraft) {
     const session = lease;
-    if (!attached || !session || session.releasing || hasDraft) return;
+    if (!attached || !session || session.releasing || session.saving || hasDraft) return false;
     session.ending = true;
     session.releasing = true;
     session.contactRevision++;
@@ -217,10 +272,12 @@ export function createPreparationEditSession({
       lease = null;
       publish("review");
       statusChanged(session.period);
+      return true;
     } catch (error) {
-      if (!current(session)) return;
+      if (!current(session)) return false;
       publish("release_unconfirmed", error?.code ?? "internal_error");
       statusChanged(session.period);
+      return false;
     } finally {
       session.releasing = false;
     }
@@ -233,11 +290,7 @@ export function createPreparationEditSession({
     },
     getSnapshot: () => state,
     canChangePeriod: () => !lease && !pendingAcquire && !uncertainAcquire,
-    canEditNow: (period, requestedPoint, commission) => Boolean(
-      attached && online && state.phase === "editing" && lease?.confirmed &&
-      !lease.ending && !lease.lost && now() < lease.expiresAt &&
-      lease.readyPoint === requestedPoint && samePeriod(lease.period, period) && lease.commission === commission,
-    ),
+    canEditNow,
     attach(connected) {
       attached = true;
       online = connected;
@@ -250,6 +303,7 @@ export function createPreparationEditSession({
     },
     detach() {
       attached = false;
+      attachmentRevision++;
       clearTimers();
       if (lease) {
         lease.contactRevision++;
@@ -258,7 +312,7 @@ export function createPreparationEditSession({
       // Effects only own subscriptions and timers. Explicit finish owns release.
     },
     setPoint(nextPoint) {
-      if (nextPoint === point) return;
+      if (nextPoint === point || lease?.saving) return;
       point = nextPoint;
       if (lease) void loadPoint(lease);
     },
@@ -285,7 +339,13 @@ export function createPreparationEditSession({
       }
       if (uncertainAcquire) void checkUncertainAcquire();
     },
+    refreshForEditing() {
+      if (!lease || lease.lost || lease.ending || lease.saving) return Promise.resolve(false);
+      void confirmLease(lease, true);
+      return loadPoint(lease);
+    },
     start,
+    save,
     finish,
   };
 }

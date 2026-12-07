@@ -60,3 +60,10 @@ test("409 conflict exposes only the structured position", async () => {
     return true;
   });
 });
+
+test("SAVE confirms a no-op only when every counter is zero", async () => {
+  const noOp = { idOperacije: null, izmenjenoDogadjaja: 0, izmenjenoStavki: 0, izmenjenoPolja: 0 };
+  assert.deepEqual(await request("save", "POST", async () => json(200, noOp)), noOp);
+  await assert.rejects(request("save", "POST", async () => json(200, { ...noOp, izmenjenoPolja: 1 })),
+    { code: "invalid_response", outcomeUnknown: true });
+});
