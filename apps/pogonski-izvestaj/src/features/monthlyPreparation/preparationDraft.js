@@ -118,3 +118,59 @@ export function serializePreparationBatch(draft, lockToken) {
   }
   return body;
 }
+
+export function preparationGroupKey({ datizv, id_s_tipd, id1 }) {
+  return JSON.stringify([datizv, id_s_tipd, id1]);
+}
+
+export function matchesPreparationDraft(draft, { year, month, tipd, commission }) {
+  return Boolean(draft && draft.year === year && draft.month === month &&
+    draft.tipd === tipd && draft.commission === commission);
+}
+
+export function projectPreparationDraft(events, draft, eventTypes = []) {
+  if (!draft?.changes.size) return events;
+  const groups = new Map();
+  const labels = new Map(eventTypes.map(({ id, naziv }) => [id, naziv]));
+  for (const change of draft.changes.values()) {
+    const groupKey = preparationGroupKey(change.key);
+    if (!groups.has(groupKey)) groups.set(groupKey, { fields: [], items: new Map() });
+    const group = groups.get(groupKey);
+    if (change.itemId === null) group.fields.push(change);
+    else {
+      if (!group.items.has(change.itemId)) group.items.set(change.itemId, []);
+      group.items.get(change.itemId).push(change);
+    }
+  }
+
+  return events.map((event) => {
+    const group = groups.get(preparationGroupKey(event.kljuc));
+    if (!group) return event;
+    const projected = { ...event, hasDraftChanges: true, draftFields: group.fields.map(({ field }) => field) };
+    for (const { field, value } of group.fields) {
+      if (field === "izborKomisije") {
+        projected.izboriKomisija = [...event.izboriKomisija];
+        projected.izboriKomisija[Number(draft.commission) - 1] = value;
+      } else if (field === "tekst") projected.tekst = value;
+      else if (field === "opisT4") projected.opist4 = value;
+    }
+    if (group.items.size) projected.stavke = event.stavke.map((item) => {
+      const changes = group.items.get(item.id_pi_dd);
+      if (!changes) return item;
+      const correction = { ...item.korekcijePoKomisiji?.[draft.commission] };
+      const projectedItem = { ...item, draftFields: changes.map(({ field }) => field),
+        korekcijePoKomisiji: { ...item.korekcijePoKomisiji, [draft.commission]: correction } };
+      for (const { field, value } of changes) {
+        if (field === "opis") projectedItem.opis = value;
+        else if (field === "napomena") correction.napomena = value;
+        else if (field === "trajanje") correction.trajanje = value;
+        else if (field === "vrstaDogadjaja") {
+          correction.id_s_vrpd = value;
+          correction.nazvrpd = value === null ? null : (labels.get(value) ?? null);
+        }
+      }
+      return projectedItem;
+    });
+    return projected;
+  });
+}

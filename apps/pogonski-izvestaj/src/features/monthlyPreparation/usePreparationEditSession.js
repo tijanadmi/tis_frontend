@@ -74,6 +74,7 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
   return {
     ...snapshot,
     canEdit,
+    canEditNow: () => enabled && controller.canEditNow({ year, month }, tipd, commission),
     canStart,
     periodLocked: snapshot.phase !== "review",
     canChangePeriod: controller.canChangePeriod,

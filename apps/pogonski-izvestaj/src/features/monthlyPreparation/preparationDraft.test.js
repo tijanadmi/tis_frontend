@@ -12,9 +12,13 @@ import {
 import {
   buildPreparationBatch,
   createPreparationDraft,
+  matchesPreparationDraft,
+  projectPreparationDraft,
   serializePreparationBatch,
   setPreparationDraftValue,
 } from "./preparationDraft.js";
+
+import { preparationItemValues } from "./preparationDisplay.js";
 
 const token = "0123456789ABCDEF0123456789ABCDEF";
 const key = { datizv: "2020-02-29T12:34:56", id_s_tipd: 1, id1: "9999999999999999998" };
@@ -147,4 +151,56 @@ test("existing corrections can be reset and T4 stays at event scope", () => {
   });
   assert.throws(() => setPreparationDraftValue(draft("2", 4), { event: t4, itemId, field: "opis", value: "x" }),
     { code: "field_forbidden" });
+});
+
+test("draft projects group choice and CLOB separately from physical items", () => {
+  const selected = setPreparationDraftValue(draft(), { event, field: "izborKomisije", value: null });
+  const written = setPreparationDraftValue(selected, { event, field: "tekst", value: "Текст" });
+  const edited = setPreparationDraftValue(written, { event, itemId, field: "opis", value: "Опис" });
+  const [view] = projectPreparationDraft([event], edited);
+
+  assert.deepEqual(view.izboriKomisija, [null, null, "0", "1", null, null, null, null]);
+  assert.deepEqual(view.draftFields, ["izborKomisije", "tekst"]);
+  assert.equal(view.tekst, "Текст");
+  assert.equal(view.stavke[0].opis, "Опис");
+  assert.equal(event.izboriKomisija[1], " ");
+  assert.equal(event.tekst, "");
+  assert.equal(event.stavke[0].opis, "изворни опис");
+  assert.deepEqual(buildPreparationBatch(edited, token).dogadjaji[0].izmene, [
+    { polje: "izborKomisije", original: " ", novo: null },
+    { polje: "tekst", original: "", novo: "Текст" },
+  ]);
+});
+
+test("effective type derives from local correction, or falls back to the untouched original", () => {
+  const changed = setPreparationDraftValue(draft(), { event, itemId, field: "vrstaDogadjaja", value: "10" });
+  const [view] = projectPreparationDraft([event], changed, [{ id: "10", naziv: "Трајни квар" }]);
+  assert.equal(preparationItemValues(view.stavke[0], 1, "2").eventType, "Трајни квар");
+  assert.equal(view.stavke[0].original, event.stavke[0].original);
+  const refreshed = {
+    ...event,
+    stavke: [{ ...event.stavke[0], original: { nazvrpd: "Испад" },
+      korekcijePoKomisiji: { "2": { id_s_vrpd: "11", nazvrpd: "Затечена корекција" } } }],
+  };
+  const editedAgain = setPreparationDraftValue(changed, { event: refreshed, itemId, field: "vrstaDogadjaja", value: "12" });
+  assert.equal(buildPreparationBatch(editedAgain, token).dogadjaji[0].stavke[0].izmene[0].original, null);
+  const reset = setPreparationDraftValue(draft(), { event: refreshed, itemId, field: "vrstaDogadjaja", value: null });
+  const [resetView] = projectPreparationDraft([refreshed], reset);
+  assert.equal(preparationItemValues(resetView.stavke[0], 1, "2").eventType, "Испад");
+  assert.equal(resetView.stavke[0].korekcijePoKomisiji["2"].nazvrpd, null);
+  assert.equal(buildPreparationBatch(reset, token).dogadjaji[0].stavke[0].izmene[0].original, "11");
+});
+
+test("draft projection keeps T4 group-only and context comparison rejects other periods, points or commissions", () => {
+  const t4 = { ...event, kljuc: { ...key, id_s_tipd: 4 }, stavke: [] };
+  const edited = setPreparationDraftValue(draft("2", 4), { event: t4, field: "opisT4", value: "Опис Т4" });
+  const [view] = projectPreparationDraft([t4], edited);
+  assert.equal(view.opist4, "Опис Т4");
+  assert.deepEqual(view.stavke, []);
+  assert.equal(t4.opist4, null);
+  const context = { year: 2020, month: 2, tipd: 4, commission: "2" };
+  assert.equal(matchesPreparationDraft(edited, context), true);
+  for (const override of [{ month: 3 }, { year: 2021 }, { tipd: 3 }, { commission: "3" }]) {
+    assert.equal(matchesPreparationDraft(edited, { ...context, ...override }), false);
+  }
 });

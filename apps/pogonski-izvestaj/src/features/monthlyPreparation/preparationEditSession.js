@@ -233,6 +233,11 @@ export function createPreparationEditSession({
     },
     getSnapshot: () => state,
     canChangePeriod: () => !lease && !pendingAcquire && !uncertainAcquire,
+    canEditNow: (period, requestedPoint, commission) => Boolean(
+      attached && online && state.phase === "editing" && lease?.confirmed &&
+      !lease.ending && !lease.lost && now() < lease.expiresAt &&
+      lease.readyPoint === requestedPoint && samePeriod(lease.period, period) && lease.commission === commission,
+    ),
     attach(connected) {
       attached = true;
       online = connected;

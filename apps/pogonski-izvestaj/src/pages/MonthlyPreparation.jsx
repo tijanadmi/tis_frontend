@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import styled, { createGlobalStyle } from "styled-components";
 import Heading from "@tis/ui/Heading";
 import Button from "@tis/ui/Button";
@@ -14,9 +14,18 @@ import MonthlyPreparationDetails, { MonthlyPreparationCommissionDecisions } from
 import {
   useMonthlyPreparation,
   usePreparationCommissions,
+  usePreparationEventTypes,
 } from "../features/monthlyPreparation/useMonthlyPreparation";
 
 import { eventTime, preparationItemValues, reportDate } from "../features/monthlyPreparation/preparationDisplay";
+import {
+  createPreparationDraft,
+  matchesPreparationDraft,
+  preparationGroupKey,
+  projectPreparationDraft,
+  setPreparationDraftValue,
+} from "../features/monthlyPreparation/preparationDraft";
+import { canEditPreparationField } from "../features/monthlyPreparation/preparationEditRules";
 
 const PreparationLayout = createGlobalStyle`
   main:has(> div > [data-monthly-preparation]) {
@@ -164,7 +173,7 @@ function matchesEvent(event, filter, tipd, commissionCode) {
 }
 
 function eventKey(event) {
-  return JSON.stringify(event.kljuc);
+  return preparationGroupKey(event.kljuc);
 }
 
 const minTableShare = 15;
@@ -212,7 +221,7 @@ function PreparationSplitter({ tableShare, onResize }) {
   );
 }
 
-function PreparationResults({ data, commission, fetching, filter, pageSize, onPageSizeChange, tableShare, onResize }) {
+function PreparationResults({ data, commission, fetching, filter, pageSize, onPageSizeChange, tableShare, onResize, canEdit, onEdit, lov }) {
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState(null);
 
@@ -265,12 +274,13 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
 
   return (
     <Results>
-      <MonthlyPreparationCommissionDecisions event={event} commission={commission} />
+      <MonthlyPreparationCommissionDecisions event={event} commission={commission} canEdit={canEdit} onEdit={onEdit} />
       {selected ? (
         <SplitArea style={{ "--table-share": tableShare + "fr", "--details-share": (100 - tableShare) + "fr" }}>
           {tablePane}
           <PreparationSplitter tableShare={tableShare} onResize={onResize} />
-          <MonthlyPreparationDetails selected={selected} commission={commission} tipd={data.tipd} />
+          <MonthlyPreparationDetails selected={selected} commission={commission} tipd={data.tipd}
+            canEdit={canEdit} onEdit={onEdit} lov={lov} />
         </SplitArea>
       ) : tablePane}
     </Results>
@@ -282,6 +292,9 @@ export default function MonthlyPreparation() {
   const [filter, setFilter] = useState("");
   const [pageSize, setPageSize] = useState(20);
   const [tableShare, setTableShare] = useState(76);
+  const [local, setLocal] = useState({ draft: null, error: false });
+  const dirtyCount = local.draft?.changes.size ?? 0;
+  const hasDraft = dirtyCount > 0;
   const commissions = usePreparationCommissions();
   const year = Number(period.year);
   const validYear = /^\d{1,4}$/.test(period.year) && year >= 1 && year <= 9999
@@ -297,12 +310,57 @@ export default function MonthlyPreparation() {
   const editSession = usePreparationEditSession({
     year, month: period.month, tipd: period.tipd, commission: commission?.sifra,
     enabled: commissions.isSuccess && validYear && supportedPoints.includes(period.tipd) && Boolean(commission),
+    hasDraft,
   });
 
+  const context = { year, month: period.month, tipd: period.tipd, commission: commission?.sifra };
+  const draftMatches = matchesPreparationDraft(local.draft, context);
+  const canEdit = editSession.canEdit && dataQuery.isSuccess && Boolean(data) &&
+    (!dirtyCount || draftMatches);
+  const lov = usePreparationEventTypes(period.tipd,
+    canEdit && canEditPreparationField(commission?.sifra, period.tipd, "item", "vrstaDogadjaja"));
+  const projectedEvents = useMemo(() => data && projectPreparationDraft(data.dogadjaji,
+    draftMatches ? local.draft : null, lov.data?.vrste), [data, draftMatches, local.draft, lov.data]);
+
+  useEffect(() => {
+    if (!hasDraft) return;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasDraft]);
+
+  function discardDraft() {
+    if (!dirtyCount) return true;
+    if (!window.confirm("Да ли желите да одбаците све локалне измене?")) return false;
+    setLocal({ draft: null, error: false });
+    return true;
+  }
+
   function changePeriod(field, value) {
-    if (field !== "tipd" && value !== period[field] && !editSession.canChangePeriod()) return false;
+    if (value === period[field]) return true;
+    if (field !== "tipd" && !editSession.canChangePeriod()) return false;
+    if (!discardDraft()) return false;
     setPeriod((current) => ({ ...current, [field]: value }));
     return true;
+  }
+
+  function editValue(event, itemId, field, value) {
+    if (!canEdit || !editSession.canEditNow()) return;
+    const key = eventKey(event);
+    const serverEvent = data.dogadjaji.find((candidate) => eventKey(candidate) === key);
+    if (!serverEvent) return;
+    setLocal((current) => {
+      try {
+        if (current.draft?.changes.size && !matchesPreparationDraft(current.draft, context)) return current;
+        const draft = matchesPreparationDraft(current.draft, context) ? current.draft : createPreparationDraft(context);
+        return { draft: setPreparationDraftValue(draft, { event: serverEvent, itemId, field, value }), error: false };
+      } catch {
+        return { ...current, error: true };
+      }
+    });
   }
 
   return (
@@ -313,18 +371,23 @@ export default function MonthlyPreparation() {
         <MonthlyPreparationControls period={period} points={supportedPoints} filter={filter} onFilterChange={setFilter}
           onPeriodChange={changePeriod} periodLocked={editSession.periodLocked} />
       </Toolbar>
-      {(editSession.periodLocked || (validYear && commission)) && <MonthlyPreparationEditToolbar session={editSession} commission={commission} />}
+      {(editSession.periodLocked || dirtyCount > 0 || (validYear && commission)) &&
+        <MonthlyPreparationEditToolbar session={editSession} commission={commission}
+          dirtyCount={dirtyCount} onDiscard={discardDraft} />}
+      {local.error && <Notice role="alert">Локална измена није могла да се примени на изабрано поље.</Notice>}
       {!validYear && <Notice role="status">Унесите годину од 1 до 9999. Децембар 9999. није доступан.</Notice>}
-      {errorQuery ? (
+      {errorQuery && (
         <Notice role="alert">
           <span>{errorQuery.error.status ? errorQuery.error.message : "Подаци нису могли да се учитају."}</span>
           <Button size="small" variation="secondary" onClick={() => errorQuery.refetch()}>Покушај поново</Button>
         </Notice>
-      ) : commissions.isLoading || (validYear && dataQuery.isLoading) ? (
+      )}
+      {!errorQuery && (commissions.isLoading || (validYear && dataQuery.isLoading)) ? (
         <div role="status" aria-label="Учитавање података"><Spinner /></div>
-      ) : validYear && data && (
+      ) : validYear && data && (!errorQuery || hasDraft) && (
         <PreparationResults key={`${year}-${period.month}-${period.tipd}-${pageSize}-${filter}`}
-          data={data} commission={commission} fetching={dataQuery.isFetching}
+          data={{ ...data, dogadjaji: projectedEvents }} commission={commission} fetching={dataQuery.isFetching}
+          canEdit={canEdit} onEdit={editValue} lov={lov}
           filter={filter} pageSize={pageSize} onPageSizeChange={setPageSize}
           tableShare={tableShare} onResize={setTableShare} />
       )}

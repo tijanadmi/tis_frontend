@@ -1,4 +1,4 @@
-﻿export function reportDate(value) {
+export function reportDate(value) {
   if (!value) return null;
   const [year, month, day] = value.slice(0, 10).split("-");
   return `${day}.${month}.${year}.`;
@@ -21,6 +21,7 @@ export function preparationItemValues(item, tipd, commissionCode) {
   return {
     showCommissionType,
     showCommissionDuration,
+    originalType,
     eventType: values?.nazvrpd ?? values?.id_s_vrpd ?? originalType,
     duration: (showCommissionDuration ? values?.trajanje : undefined) ?? original.trajanje,
     note: values?.napomena,

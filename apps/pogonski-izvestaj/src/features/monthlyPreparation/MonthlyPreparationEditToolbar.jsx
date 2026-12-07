@@ -48,7 +48,7 @@ function describe(session) {
   return session.status ? "Режим прегледа · период је слободан" : "Провера закључавања…";
 }
 
-export default function MonthlyPreparationEditToolbar({ session, commission }) {
+export default function MonthlyPreparationEditToolbar({ session, commission, dirtyCount, onDiscard }) {
   const canRecheck = session.phase === "review" || session.phase === "uncertain" ||
     session.phase === "acquire_unknown" || session.code === "refresh_failed";
 
@@ -66,6 +66,10 @@ export default function MonthlyPreparationEditToolbar({ session, commission }) {
       <Button type="button" size="small" disabled title="Чување измена још није доступно">
         Сачувај измене
       </Button>
+      {dirtyCount > 0 && <>
+        <span role="status">Локално измењених поља: <strong>{dirtyCount}</strong>. За завршетак измена прво одбаците нацрт.</span>
+        <Button type="button" size="small" variation="secondary" onClick={onDiscard}>Одбаци измене</Button>
+      </>}
       <Button type="button" size="small" variation="secondary" disabled={!session.canFinish} onClick={session.finish}>
         Заврши измене
       </Button>

@@ -231,3 +231,16 @@ test("failed refresh blocks editing and explicit recheck retries only the read a
   assert.equal(reads, 2);
   assert.deepEqual(calls, [["acquire", june], ["heartbeat", june, token]]);
 });
+
+test("edit guard fails synchronously after expiry, loss of connectivity or change of context", async () => {
+  const { session, jump } = fixture();
+  await session.start(june, 1, "2");
+  assert.equal(session.canEditNow(june, 1, "2"), true);
+  assert.equal(session.canEditNow(june, 4, "2"), false);
+  assert.equal(session.canEditNow(july, 1, "2"), false);
+  assert.equal(session.canEditNow(june, 1, "3"), false);
+  jump(300_000);
+  assert.equal(session.canEditNow(june, 1, "2"), false);
+  session.setOnline(false);
+  assert.equal(session.canEditNow(june, 1, "2"), false);
+});

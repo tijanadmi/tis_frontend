@@ -57,6 +57,7 @@ const Table = styled.table`
   td.wrap { white-space: normal; min-width: 11rem; overflow-wrap: anywhere; }
   tr[data-group-start]:not(:first-child) > td { border-top: 1px solid var(--color-grey-300); }
   tbody tr { cursor: pointer; }
+  tbody tr[data-draft] > td:first-child { box-shadow: inset 3px 0 var(--color-brand-600); }
   tbody tr:hover { background: var(--color-grey-100); }
   tbody tr[aria-current="true"], tbody tr[aria-current="true"]:hover {
     background: #e0e7ff;
@@ -107,6 +108,7 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
     return {
       "aria-current": isCurrent ? "true" : undefined,
       "data-group-start": first ? "" : undefined,
+      "data-draft": (first && event.hasDraftChanges) || item?.draftFields?.length ? "" : undefined,
       tabIndex: 0,
       onClick: select,
       onKeyDown: (keyboardEvent) => {
@@ -143,12 +145,15 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
         <tbody>
           {groups.map((event) => {
             const choice = event.izboriKomisija[choiceIndex];
-            const choiceCell = <td title={describePreparationChoice(choice)}>{choice === " " ? "" : (choice ?? "")}</td>;
+            const choiceCell = <td title={describePreparationChoice(choice)}>{choice === " " ? "" : (choice ?? "")}
+              {event.draftFields?.includes("izborKomisije") && <span aria-label="Локално измењен избор"> ●</span>}
+            </td>;
+            const rowNumber = <>{event.rbr}{event.hasDraftChanges && <span aria-label="Локално измењен догађај"> ●</span>}</>;
             if (tipd === 4) {
               return (
                 <tr key={JSON.stringify(event.kljuc)} {...rowProps(event, null, true)}>
                   {choiceCell}
-                  <td>{event.rbr}</td>
+                  <td>{rowNumber}</td>
                   <td>{event.kljuc.id1}</td>
                   <td>{reportDate(event.kljuc.datizv)}</td>
                   <td className="preview" title={event.mrc ?? undefined}>{event.mrc ?? "—"}</td>
@@ -162,7 +167,7 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
               return (
                 <tr key={item.id_pi_dd} {...rowProps(event, item, index === 0)}>
                   {choiceCell}
-                  <td>{index === 0 ? event.rbr : ""}</td>
+                  <td>{index === 0 ? rowNumber : ""}</td>
                   <td>{event.kljuc.id1}</td>
                   <td>{item.id2 ?? ""}</td>
                   <td>{reportDate(event.kljuc.datizv)}</td>
