@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  canEditPreparationField,
+  isPreparationDecimalID,
+  isPreparationEditValue,
+  isPreparationEventKey,
+  isPreparationPeriod,
+  maxPreparationSaveBytes,
+  preparationUTF8Size,
+} from "./preparationEditRules.js";
+import {
+  buildPreparationBatch,
+  createPreparationDraft,
+  serializePreparationBatch,
+  setPreparationDraftValue,
+} from "./preparationDraft.js";
+
+const token = "0123456789ABCDEF0123456789ABCDEF";
+const key = { datizv: "2020-02-29T12:34:56", id_s_tipd: 1, id1: "9999999999999999998" };
+const itemId = "9999999999999999999";
+const event = {
+  kljuc: key,
+  izboriKomisija: [null, " ", "0", "1", null, null, null, null],
+  tekst: "",
+  opist4: null,
+  stavke: [{
+    id_pi_dd: itemId,
+    opis: "изворни опис",
+    original: { id_s_vrpd: "47", trajanje: "01:00" },
+    korekcijePoKomisiji: {
+      "2": { id_s_vrpd: null, napomena: null },
+      "3": { id_s_vrpd: null, trajanje: null, napomena: null },
+    },
+  }],
+};
+const draft = (commission = "2", tipd = 1) => createPreparationDraft({ year: 2020, month: 2, tipd, commission });
+
+test("field permissions match the matrix for all eight commissions and four points", () => {
+  const fields = ["izborKomisije", "tekst", "opisT4", "opis", "napomena", "vrstaDogadjaja", "trajanje"];
+  for (const commission of ["1", "2", "3", "4", "5", "6", "7", "8"]) {
+    for (const tipd of [1, 2, 3, 4]) {
+      const groupFields = commission === "2" ? ["izborKomisije", "tekst", ...(tipd === 4 ? ["opisT4"] : [])] : ["izborKomisije"];
+      const itemFields = tipd === 4 ? [] : commission === "2" ? ["opis", "napomena", "vrstaDogadjaja"] :
+        ["3", "4"].includes(commission) ? ["napomena", "vrstaDogadjaja", "trajanje"] : [];
+      assert.deepEqual(fields.filter((field) => canEditPreparationField(commission, tipd, "event", field)), groupFields);
+      assert.deepEqual(fields.filter((field) => canEditPreparationField(commission, tipd, "item", field)), itemFields);
+    }
+  }
+  assert.equal(canEditPreparationField("9", 1, "event", "izborKomisije"), false);
+});
+
+test("validation preserves exact dates, decimal IDs, UTF-8 byte and duration limits", () => {
+  assert.equal(isPreparationEventKey(key, draft()), true);
+  for (const datizv of ["2020-02-30T12:34:56", "2020-02-29T12:34:56Z", "2020-03-01T12:34:56",
+    "2020-02-29T12:34:60", "2020-02-29T12:34", "2020-02-29T12:34:56\n"]) {
+    assert.equal(isPreparationEventKey({ ...key, datizv }, draft()), false);
+  }
+  assert.equal(isPreparationPeriod(9999, 12), false);
+  for (const id of ["-0", "+1", "01", "1\n", "1e2", "99999999999999999999", 47]) {
+    assert.equal(isPreparationDecimalID(id), false);
+  }
+  assert.equal(isPreparationDecimalID(itemId), true);
+  assert.equal(isPreparationEditValue("vrstaDogadjaja", "9".repeat(38), 1), true);
+  assert.equal(isPreparationEditValue("vrstaDogadjaja", "9".repeat(39), 1), false);
+  assert.equal(isPreparationEditValue("trajanje", "1085:23", 3), true);
+  assert.equal(isPreparationEditValue("trajanje", "1085:24", 3), false);
+  assert.equal(isPreparationEditValue("trajanje", "1085:59", 2), true);
+  assert.equal(isPreparationEditValue("trajanje", "1085:60", 2), false);
+  assert.equal(isPreparationEditValue("trajanje", "1:00\n", 1), false);
+  assert.equal(isPreparationEditValue("trajanje", "123456:00", 1), false);
+  assert.equal(isPreparationEditValue("napomena", "Ћ".repeat(1500), 1), true);
+  assert.equal(isPreparationEditValue("napomena", "Ћ".repeat(1501), 1), false);
+  assert.equal(isPreparationEditValue("opisT4", "Ћ".repeat(127) + "A", 4), true);
+  assert.equal(isPreparationEditValue("opisT4", "Ћ".repeat(128), 4), false);
+  assert.equal(isPreparationEditValue("tekst", " \t\u0085", 1), false);
+  assert.equal(isPreparationEditValue("tekst", null, 1), false);
+  assert.equal(isPreparationEditValue("tekst", " 🌿 ", 1), true);
+  assert.equal(isPreparationEditValue("opis", "\uD800", 1), false);
+  assert.equal(isPreparationEditValue("opis", "\uDC00", 1), false);
+  assert.equal(isPreparationEditValue("izborKomisije", " ", 1), false);
+  assert.equal(isPreparationEditValue("izborKomisije", 1, 1), false);
+});
+
+test("draft keeps first raw values across reads and emits exact grouped JSON", () => {
+  const empty = draft();
+  const choice = setPreparationDraftValue(empty, { event, field: "izborKomisije", value: "1" });
+  const refreshed = { ...event, izboriKomisija: [null, "1"], tekst: "други податак" };
+  const changedChoice = setPreparationDraftValue(choice, { event: refreshed, field: "izborKomisije", value: "0" });
+  const text = setPreparationDraftValue(changedChoice, { event, field: "tekst", value: "  Ћирилица 🌿  " });
+  const withItem = setPreparationDraftValue(text, { event, itemId, field: "vrstaDogadjaja", value: "10" });
+  assert.equal(empty.changes.size, 0);
+  assert.deepEqual(JSON.parse(serializePreparationBatch(withItem, token)), {
+    year: 2020, month: 2, tipd: 1, lockToken: token,
+    dogadjaji: [{
+      kljuc: key,
+      izmene: [
+        { polje: "izborKomisije", original: " ", novo: "0" },
+        { polje: "tekst", original: "", novo: "  Ћирилица 🌿  " },
+      ],
+      stavke: [{ id_pi_dd: itemId, izmene: [{ polje: "vrstaDogadjaja", original: null, novo: "10" }] }],
+    }],
+  });
+  const restored = setPreparationDraftValue(changedChoice, { event: refreshed, field: "izborKomisije", value: " " });
+  assert.deepEqual(buildPreparationBatch(restored, token).dogadjaji, []);
+  const vn = setPreparationDraftValue(draft("3"), { event, field: "izborKomisije", value: null });
+  assert.deepEqual(buildPreparationBatch(vn, token).dogadjaji[0].izmene, [
+    { polje: "izborKomisije", original: "0", novo: null },
+  ]);
+  const opis = setPreparationDraftValue(empty, { event, itemId, field: "opis", value: null });
+  assert.deepEqual(buildPreparationBatch(opis, token).dogadjaji[0].izmene, []);
+});
+
+test("rejects missing raw values, wrong physical items and unauthorized or cross-point fields", () => {
+  const missing = { ...event, tekst: undefined };
+  assert.throws(() => setPreparationDraftValue(draft(), { event: missing, field: "tekst", value: "x" }), { code: "invalid_field_value" });
+  assert.throws(() => setPreparationDraftValue(draft("1"), { event, field: "tekst", value: "x" }), { code: "field_forbidden" });
+  assert.throws(() => setPreparationDraftValue(draft("2", 4), { event, field: "tekst", value: "x" }), { code: "invalid_request" });
+  assert.throws(() => setPreparationDraftValue(draft(), { event, itemId: "42", field: "opis", value: "x" }), { code: "target_not_editable" });
+  const invalid = setPreparationDraftValue(draft(), { event, field: "tekst", value: "\uD800" });
+  assert.throws(() => serializePreparationBatch(invalid, token), { code: "invalid_field_value" });
+  assert.throws(() => buildPreparationBatch(draft(), token + "\n"), { code: "lock_invalid_or_expired" });
+});
+
+test("20 MiB limit applies to final encoded JSON, including JSON escape bytes", () => {
+  const changeText = (value) => setPreparationDraftValue(draft(), { event, field: "tekst", value });
+  const overhead = preparationUTF8Size(serializePreparationBatch(changeText("x"), token)) - 1;
+  const edge = '"'.repeat(10) + "x".repeat(maxPreparationSaveBytes - overhead - 20);
+  assert.equal(preparationUTF8Size(serializePreparationBatch(changeText(edge), token)), maxPreparationSaveBytes);
+  assert.throws(() => serializePreparationBatch(changeText(edge + "x"), token), { code: "payload_too_large" });
+});
+
+test("existing corrections can be reset and T4 stays at event scope", () => {
+  const item = event.stavke[0];
+  const withCorrection = {
+    ...event,
+    stavke: [{ ...item, korekcijePoKomisiji: { "3": { trajanje: "04:25" } } }],
+  };
+  const reset = setPreparationDraftValue(draft("3"), { event: withCorrection, itemId, field: "trajanje", value: null });
+  assert.deepEqual(buildPreparationBatch(reset, token).dogadjaji[0].stavke[0].izmene, [
+    { polje: "trajanje", original: "04:25", novo: null },
+  ]);
+  const t4 = { ...event, kljuc: { ...key, id_s_tipd: 4 }, stavke: [] };
+  const edited = setPreparationDraftValue(draft("2", 4), { event: t4, field: "opisT4", value: "T4" });
+  assert.deepEqual(buildPreparationBatch(edited, token).dogadjaji[0], {
+    kljuc: t4.kljuc, izmene: [{ polje: "opisT4", original: null, novo: "T4" }], stavke: [],
+  });
+  assert.throws(() => setPreparationDraftValue(draft("2", 4), { event: t4, itemId, field: "opis", value: "x" }),
+    { code: "field_forbidden" });
+});

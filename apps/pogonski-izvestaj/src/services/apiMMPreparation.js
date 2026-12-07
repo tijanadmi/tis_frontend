@@ -1,4 +1,8 @@
-﻿import { apiFetch } from "@tis/api-client/apiFetch";
+import { apiFetch } from "@tis/api-client/apiFetch";
+
+import { serializePreparationBatch } from "../features/monthlyPreparation/preparationDraft";
+import { isPreparationLockToken, isPreparationPeriod, isPreparationPoint } from "../features/monthlyPreparation/preparationEditRules";
+import { PreparationAPIError, readPreparationResponse, sendPreparationMutation } from "./preparationMutationTransport";
 
 const API_URL = import.meta.env.VITE_BACKEND_URL;
 
@@ -25,4 +29,59 @@ export function getPreparationCommissions(signal) {
 export function getMonthlyPreparation({ year, month, tipd }, signal) {
   const query = new URLSearchParams({ year, month, tipd });
   return readPreparation(`/mesecni/priprema?${query}`, signal);
+}
+
+const lockPath = "/mesecni/priprema/lock";
+const savePath = "/mesecni/priprema/izmene";
+
+async function readEditingPreparation(path, signal) {
+  const response = await apiFetch(`${API_URL}${path}`, { signal });
+  return readPreparationResponse(response);
+}
+
+function lockPeriod({ year, month }) {
+  if (!isPreparationPeriod(year, month)) {
+    throw new PreparationAPIError(0, { code: "invalid_request" });
+  }
+  return { year, month };
+}
+
+function lockBody(period, lockToken) {
+  if (!isPreparationLockToken(lockToken)) {
+    throw new PreparationAPIError(0, { code: "lock_invalid_or_expired" });
+  }
+  return JSON.stringify({ ...lockPeriod(period), lockToken });
+}
+
+export function getPreparationLock(period, signal) {
+  const query = new URLSearchParams(lockPeriod(period));
+  return readEditingPreparation(`${lockPath}?${query}`, signal);
+}
+
+export function acquirePreparationLock(period, signal) {
+  return sendPreparationMutation({ url: `${API_URL}${lockPath}`, method: "POST",
+    body: JSON.stringify(lockPeriod(period)), signal, kind: "acquire" });
+}
+
+export function heartbeatPreparationLock(period, lockToken, signal) {
+  return sendPreparationMutation({ url: `${API_URL}${lockPath}/heartbeat`, method: "PUT",
+    body: lockBody(period, lockToken), signal, kind: "heartbeat" });
+}
+
+export function releasePreparationLock(period, lockToken, signal) {
+  return sendPreparationMutation({ url: `${API_URL}${lockPath}/release`, method: "POST",
+    body: lockBody(period, lockToken), signal, kind: "release" });
+}
+
+export function savePreparationChanges(draft, lockToken, signal) {
+  return sendPreparationMutation({ url: `${API_URL}${savePath}`, method: "POST",
+    body: serializePreparationBatch(draft, lockToken), signal, kind: "save" });
+}
+
+export function getPreparationEventTypes(tipd, signal) {
+  if (!isPreparationPoint(tipd) || tipd === 4) {
+    throw new PreparationAPIError(0, { code: "invalid_request" });
+  }
+  const query = new URLSearchParams({ tipd });
+  return readEditingPreparation(`/mesecni/priprema/vrste-dogadjaja?${query}`, signal);
 }
