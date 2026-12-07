@@ -67,3 +67,40 @@ test("SAVE confirms a no-op only when every counter is zero", async () => {
   await assert.rejects(request("save", "POST", async () => json(200, { ...noOp, izmenjenoPolja: 1 })),
     { code: "invalid_response", outcomeUnknown: true });
 });
+
+test("SAVE with HTTP 408 is unknown even if a gateway provides a refusal code", async () => {
+  let calls = 0;
+  await assert.rejects(request("save", "POST", async () => {
+    calls++;
+    return json(408, { code: "invalid_request" });
+  }), { status: 408, outcomeUnknown: true });
+  assert.equal(calls, 1);
+});
+
+test("an aborted or broken SAVE body cannot establish the outcome", async () => {
+  for (const status of [200, 400, 409, 503]) {
+    let calls = 0;
+    for (const name of ["AbortError", "SyntaxError", "TypeError"]) {
+      await assert.rejects(request("save", "POST", async () => {
+        calls++;
+        return {
+          status,
+          ok: status === 200,
+          async json() { throw new DOMException("Response could not be read", name); },
+        };
+      }), { status, code: "invalid_response", outcomeUnknown: true, operationId: null });
+    }
+    assert.equal(calls, 3);
+  }
+});
+
+test("complete backend SAVE refusals remain known and are not resubmitted", async () => {
+  for (const [status, code] of [[400, "invalid_request"], [409, "lock_invalid_or_expired"], [503, "service_unavailable"]]) {
+    let calls = 0;
+    await assert.rejects(request("save", "POST", async () => {
+      calls++;
+      return json(status, { code });
+    }), { status, code, outcomeUnknown: false });
+    assert.equal(calls, 1);
+  }
+});

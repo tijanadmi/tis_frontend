@@ -65,20 +65,24 @@ export class PreparationAPIError extends Error {
   }
 }
 
-async function responseError(response, mutation) {
+async function responseError(response, kind) {
   let payload;
   try {
     payload = await response.json();
   } catch {
-    // Proxies and interrupted responses may not contain JSON.
+    // An interrupted SAVE response may have headers without its outcome code.
+    if (kind === "save") {
+      return new PreparationAPIError(response.status, { code: "invalid_response" }, true);
+    }
   }
-  const unknown = mutation && response.status >= 500 &&
+  const serverOutcomeUnknown = Boolean(kind) && response.status >= 500 &&
     !(response.status === 503 && payload?.code === "service_unavailable");
-  return new PreparationAPIError(response.status, payload, unknown);
+  const saveTimedOut = kind === "save" && response.status === 408;
+  return new PreparationAPIError(response.status, payload, serverOutcomeUnknown || saveTimedOut);
 }
 
 export async function readPreparationResponse(response) {
-  if (!response.ok) throw await responseError(response, false);
+  if (!response.ok) throw await responseError(response);
   try {
     return await response.json();
   } catch {
@@ -107,7 +111,7 @@ export async function sendPreparationMutation({ url, method, body, signal, kind,
   } catch {
     throw new PreparationAPIError(0, { code: "network_error" }, true);
   }
-  if (!response.ok) throw await responseError(response, true);
+  if (!response.ok) throw await responseError(response, kind);
   if (response.status !== expectedStatus) {
     throw new PreparationAPIError(response.status, { code: "invalid_response" }, true);
   }
