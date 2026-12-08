@@ -335,6 +335,11 @@ export default function MonthlyPreparation() {
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState(null);
   const [leaveAction, setLeaveAction] = useState(null);
+  const pendingLeave = useRef(null);
+  function changeLeaveAction(action) {
+    pendingLeave.current = action;
+    setLeaveAction(action);
+  }
   const [checkingRecoveredDraft, setCheckingRecoveredDraft] = useState(false);
   const [resolution, setResolution] = useState(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
@@ -490,9 +495,9 @@ export default function MonthlyPreparation() {
   }
 
   function requestAction(action) {
-    if (actionInFlight.current || continuationInFlight.current || resolution?.kind === "unknown") return false;
+    if (pendingLeave.current || actionInFlight.current || continuationInFlight.current || resolution?.kind === "unknown") return false;
     if (hasDraft) {
-      setLeaveAction(action);
+      changeLeaveAction(action);
       return false;
     }
     void continueWith(action);
@@ -507,7 +512,7 @@ export default function MonthlyPreparation() {
   async function discardAndContinue() {
     if (!leaveAction || actionInFlight.current || resolution?.kind === "unknown") return;
     const action = leaveAction;
-    setLeaveAction(null);
+    changeLeaveAction(null);
     clearLocal();
     setSaveNotice(null);
     await continueWith(action);
@@ -519,7 +524,6 @@ export default function MonthlyPreparation() {
     if (validatePreparationDraft(submitted) || blockedBatches.current.has(preparationDraftFingerprint(submitted))) return;
     actionInFlight.current = true;
     setSaving(true);
-    setLeaveAction(null);
     setSaveNotice(null);
     try {
       const outcome = await editSession.save(submitted, () => {
@@ -530,7 +534,10 @@ export default function MonthlyPreparation() {
       if (!outcome) return;
       const { result, refreshed } = outcome;
       setSaveNotice({ result, refreshed });
-      if (action) await continueWith(action);
+      if (action) {
+        changeLeaveAction(null);
+        await continueWith(action);
+      }
     } catch (error) {
       if (error?.outcomeUnknown) {
         blockedBatches.current.add(preparationDraftFingerprint(submitted));
@@ -593,9 +600,9 @@ export default function MonthlyPreparation() {
         const refreshed = await editSession.refreshForEditing();
         if (refreshed) setSaveNotice((current) => current === saveNotice ? { ...current, refreshed } : current);
       }} />}
-      {leaveAction && <MonthlyPreparationLeaveDialog canSave={canSave} saving={saving}
+      {leaveAction && !resolution && <MonthlyPreparationLeaveDialog canSave={canSave} saving={saving}
         onSave={() => void saveChanges(leaveAction)} onDiscard={() => void discardAndContinue()}
-        onStay={() => setLeaveAction(null)} />}
+        onStay={() => changeLeaveAction(null)} />}
       {resolution && recoveryOpen && <MonthlyPreparationConflictDialog resolution={resolution}
         events={recoveryRead?.events} eventTypes={lov.data?.vrste ?? []} loading={recoveryRead?.loading}
         readError={recoveryRead?.error} canResolve={canResolve}
