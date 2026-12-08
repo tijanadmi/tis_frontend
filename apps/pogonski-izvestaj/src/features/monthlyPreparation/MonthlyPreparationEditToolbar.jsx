@@ -35,8 +35,19 @@ const reviewErrors = {
   lock_busy: "Закључавање је тренутно заузето. Проверите стање периода.",
 };
 
+const EditButton = styled(Button)`
+  &[data-action="start"]:enabled { background: #6d28d9; color: white; }
+  &[data-action="save"]:enabled { background: #166534; color: white; font-weight: 700; }
+  &[data-action="finish"] { border: 1px solid var(--color-red-700); }
+  &[data-action="discard"] { border: 1px solid var(--color-yellow-700); }
+  &:disabled { opacity: .55; }
+`;
+
+const Warning = styled.strong`color: var(--color-red-700);`;
+const ChangeCount = styled.strong`color: var(--color-yellow-700);`;
+
 function describe(session) {
-  if (session.canEdit) return "Режим измена · закључано у овом језичку";
+  if (session.canEdit) return "Режим измена – закључано";
   if (!session.online || session.code === "offline") return "Нема мрежне везе. Измене су онемогућене.";
   if (session.code === "authentication_pending") return "Провера пријаве је у току. Измене су привремено онемогућене.";
   if (session.code === "refresh_failed") return "Подаци за измене нису могли да се учитају.";
@@ -60,24 +71,24 @@ export default function MonthlyPreparationEditToolbar({
     <Bar role="group" aria-label="Измене месечне припреме">
       <span role="status">
         {commission && <>Активна комисија: <strong>{commission.naziv}</strong> · </>}
-        {describe(session)}
+        {session.canEdit || session.phase === "lost" ? <Warning>{describe(session)}</Warning> : describe(session)}
         {session.phase !== "review" && session.status?.locked && session.status.owner?.fullName &&
-          <> · Власник закључавања: {session.status.owner.fullName}</>}
+          <> · <Warning>Власник закључавања: {session.status.owner.fullName}</Warning></>}
       </span>
-      <Button type="button" size="small" disabled={saving || !session.canStart} onClick={session.start}>
+      <EditButton data-action="start" type="button" size="small" disabled={saving || !session.canStart} onClick={session.start}>
         Започни измене
-      </Button>
-      <Button type="button" size="small" disabled={!canSave || saving} onClick={onSave}>
+      </EditButton>
+      <EditButton data-action="save" type="button" size="small" disabled={!canSave || saving} onClick={onSave}>
         {saving ? "Чување измена…" : "Сачувај измене"}
-      </Button>
+      </EditButton>
       {dirtyCount > 0 && <>
-        <span role="status">Локално измењених поља: <strong>{dirtyCount}</strong>.</span>
-        <Button type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown"} onClick={onDiscard}>Одбаци измене</Button>
+        <span role="status">Локално измењених поља: <ChangeCount>{dirtyCount}</ChangeCount>.</span>
+        <EditButton data-action="discard" type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown"} onClick={onDiscard}>Одбаци измене</EditButton>
       </>}
-      <Button type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown" || !(session.canFinish ||
+      <EditButton data-action="finish" type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown" || !(session.canFinish ||
           (dirtyCount > 0 && ["editing", "verifying", "uncertain", "lost"].includes(session.phase)))} onClick={onFinish}>
         Заврши измене
-      </Button>
+      </EditButton>
       {session.phase === "lost" && dirtyCount > 0 && <Button type="button" size="small" variation="secondary"
         disabled={saving || !session.online} onClick={onRecoverLease}>Поново преузми закључавање</Button>}
       {resolution && <Button type="button" size="small" variation="secondary" disabled={saving} onClick={onRecovery}>

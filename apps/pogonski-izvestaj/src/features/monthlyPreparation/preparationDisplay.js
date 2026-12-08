@@ -27,3 +27,15 @@ export function preparationItemValues(item, tipd, commissionCode) {
     note: values?.napomena,
   };
 }
+
+export const preparationCommissionNames = ["UP", "ZAM", "VN", "DV", "TSU", "TK", "...", "AUT"];
+
+const choiceDescriptions = {
+  "1": "Изабран",
+  "0": "Разматран, није изабран",
+  " ": "Није разматран",
+};
+
+export function describePreparationChoice(choice) {
+  return choice == null ? "Није разматран" : (choiceDescriptions[choice] ?? "Непозната вредност");
+}

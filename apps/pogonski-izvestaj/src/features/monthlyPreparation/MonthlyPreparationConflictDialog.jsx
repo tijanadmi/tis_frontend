@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef } from "react";
 import styled from "styled-components";
 import Button from "@tis/ui/Button";
+import { reportDate } from "./preparationDisplay";
 import { findPreparationDraftTarget, preparationLeaveChoices } from "./preparationDraft";
 
 const Window = styled.dialog`
+  & h2 { color: var(--color-red-700); }
   position: fixed;
   inset: 0;
   margin: auto;
@@ -81,7 +83,7 @@ function Comparison({ entry, current, eventTypes }) {
   return (
     <article>
       <strong>{fieldNames[entry.field]}</strong>
-      <p>Догађај {entry.key.id1} · {entry.key.datizv}
+      <p>Догађај {entry.key.id1} · {reportDate(entry.key.datizv)} {entry.key.datizv.slice(11, 19)}
         {entry.itemId !== null && <> · Ставка {entry.itemId}</>}</p>
       <dl>
         <dt>Првобитна вредност</dt><dd>{describeValue(entry.original, entry.field, eventTypes)}</dd>
@@ -110,6 +112,7 @@ export default function MonthlyPreparationConflictDialog({
         {events && requiresChangedBatch &&
           <p>Вредности су исте као првобитне. Исти захтев не може поново да се припреми.</p>}
       </>}
+      {!unknown && <p>Задржана измена се припрема на основу вредности из базе. За упис поново изаберите „САЧУВАЈ ИЗМЕНЕ“.</p>}
       {!unknown && entries.length === 0 && <p>Конфликтно поље није могло да се идентификује.</p>}
       {loading && <p role="status">Учитавање тренутних података…</p>}
       {readError && <p role="alert">Тренутни подаци нису могли да се потврде.</p>}
@@ -121,17 +124,27 @@ export default function MonthlyPreparationConflictDialog({
         <Button type="button" size="small" disabled={loading} onClick={onRead}>Прочитај тренутне податке</Button>
         <Button type="button" size="small" variation="secondary"
           disabled={loading || (unknown ? !canResolve : entries.length === 0)} onClick={onDrop}>
-          {unknown ? "Одбаци нацрт и прихвати тренутне податке" : "Одбаци конфликтну измену"}
+          {unknown ? "Одбаци нацрт и прихвати тренутне податке" : (events && !targets[0] ? "ОДБАЦИ НЕДОСТУПНУ ИЗМЕНУ" : "ПРИХВАТИ ВРЕДНОСТ ИЗ БАЗЕ")}
         </Button>
         <Button type="button" size="small" variation="secondary"
           disabled={loading || !canResolve || !entries.length || targets.some((target) => !target) || requiresChangedBatch}
           onClick={onRebase}>
-          {unknown ? "Припреми нови нацрт" : "Припреми измену на основу тренутне вредности"}
+          {unknown ? "Припреми нови нацрт" : "ЗАДРЖИ МОЈУ ИЗМЕНУ"}
         </Button>
         <Button type="button" size="small" variation="secondary" onClick={onDismiss}>Затвори</Button>
       </Actions>
     </Dialog>
   );
+}
+
+export function MonthlyPreparationDiscardDialog({ onDiscard, onStay }) {
+  return <Dialog title="Одбаци локалне измене" onDismiss={onStay}>
+    <p>Локалне измене које још нису сачуване биће одбачене.</p>
+    <Actions>
+      <Button type="button" size="small" variation="secondary" onClick={onStay}>Настави рад</Button>
+      <Button type="button" size="small" variation="danger" onClick={onDiscard}>Одбаци измене</Button>
+    </Actions>
+  </Dialog>;
 }
 
 export function MonthlyPreparationLeaveDialog({ canSave, saving, onSave, onDiscard, onStay }) {

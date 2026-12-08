@@ -1,5 +1,7 @@
 import styled from "styled-components";
-import { eventTime, preparationItemValues, reportDate } from "./preparationDisplay";
+import { CorrectionEditor } from "./MonthlyPreparationDetails";
+import { canEditPreparationField } from "./preparationEditRules";
+import { describePreparationChoice, preparationCommissionNames, eventTime, preparationItemValues, reportDate } from "./preparationDisplay";
 
 const ScrollArea = styled.div`
   max-width: 100%;
@@ -74,18 +76,6 @@ const Stack = styled.span`
   & > .commission-duration { color: var(--color-grey-700); font-weight: 700; }
 `;
 
-export const preparationCommissionNames = ["UP", "ZAM", "VN", "DV", "TSU", "TK", "...", "AUT"];
-
-const choiceDescriptions = {
-  "1": "Изабран",
-  "0": "Разматран, није изабран",
-  " ": "Није разматран",
-};
-
-export function describePreparationChoice(choice) {
-  return choice == null ? "Није разматран" : (choiceDescriptions[choice] ?? "Непозната вредност");
-}
-
 function Stacked({ top, bottom, commissionDuration = false }) {
   return (
     <Stack>
@@ -95,10 +85,28 @@ function Stacked({ top, bottom, commissionDuration = false }) {
   );
 }
 
-export default function MonthlyPreparationTable({ groups, tipd, commission, selected, onSelect }) {
+export default function MonthlyPreparationTable({ groups, tipd, commission, selected, onSelect, canEdit, onEdit, lov }) {
   const { showCommissionType, showCommissionDuration } = preparationItemValues(null, tipd, commission.sifra);
   const choiceIndex = Number(commission.sifra) - 1;
   const commissionName = preparationCommissionNames[choiceIndex];
+
+  function choiceCell(event, item) {
+    const value = event.izboriKomisija[choiceIndex];
+    const editable = canEdit && selected?.event === event && selected?.item === item &&
+      canEditPreparationField(commission.sifra, tipd, "event", "izborKomisije");
+    return <td title={describePreparationChoice(value)}>
+      {editable ? <select aria-label="Избор активне комисије" value={value ?? ""}
+        onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+        onChange={(e) => onEdit(event, null, "izborKomisije", e.target.value || null)}>
+        <option value="">Празно</option>
+        <option value="0">0</option>
+        <option value="1">1</option>
+        {value != null && value !== "0" && value !== "1" &&
+          <option value={value} disabled>Затечена вредност</option>}
+      </select> : (value === " " ? "" : value ?? "")}
+      {event.draftFields?.includes("izborKomisije") && <span aria-label="Локална измена"> ●</span>}
+    </td>;
+  }
 
   function rowProps(event, item, first) {
     const isCurrent = selected?.event === event && selected?.item === item;
@@ -144,15 +152,11 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
         </thead>
         <tbody>
           {groups.map((event) => {
-            const choice = event.izboriKomisija[choiceIndex];
-            const choiceCell = <td title={describePreparationChoice(choice)}>{choice === " " ? "" : (choice ?? "")}
-              {event.draftFields?.includes("izborKomisije") && <span aria-label="Локално измењен избор"> ●</span>}
-            </td>;
             const rowNumber = <>{event.rbr}{event.hasDraftChanges && <span aria-label="Локално измењен догађај"> ●</span>}</>;
             if (tipd === 4) {
               return (
                 <tr key={JSON.stringify(event.kljuc)} {...rowProps(event, null, true)}>
-                  {choiceCell}
+                  {choiceCell(event, null)}
                   <td>{rowNumber}</td>
                   <td>{event.kljuc.id1}</td>
                   <td>{reportDate(event.kljuc.datizv)}</td>
@@ -163,21 +167,30 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
             }
             return event.stavke.map((item, index) => {
               const original = item.original;
-              const { eventType, duration } = preparationItemValues(item, tipd, commission.sifra);
+              const { eventType, originalType, duration } = preparationItemValues(item, tipd, commission.sifra);
+              const selectedForEdit = canEdit && selected?.event === event && selected?.item === item;
+              const correction = item.korekcijePoKomisiji?.[commission.sifra];
+              const editor = (field, value, originalValue, effective) =>
+                selectedForEdit && canEditPreparationField(commission.sifra, tipd, "item", field)
+                  ? <CorrectionEditor field={field} correction={value} original={originalValue}
+                      effective={effective} changed={item.draftFields?.includes(field)} tipd={tipd}
+                      lov={lov} editable onChange={(next) => onEdit(event, item.id_pi_dd, field, next)} />
+                  : null;
               return (
                 <tr key={item.id_pi_dd} {...rowProps(event, item, index === 0)}>
-                  {choiceCell}
+                  {choiceCell(event, item)}
                   <td>{index === 0 ? rowNumber : ""}</td>
                   <td>{event.kljuc.id1}</td>
                   <td>{item.id2 ?? ""}</td>
                   <td>{reportDate(event.kljuc.datizv)}</td>
                   <td><Stacked top={eventTime(original.vrepoc, tipd === 3)} bottom={eventTime(original.vrezav, tipd === 3)} /></td>
-                  <td>{showCommissionDuration
+                  <td>{editor("trajanje", correction?.trajanje, original.trajanje, duration) ?? (showCommissionDuration
                     ? <Stacked top={original.trajanje} bottom={duration ?? "—"} commissionDuration />
-                    : (original.trajanje ?? "—")}</td>
+                    : (original.trajanje ?? "—"))}</td>
                   <td className="wrap"><Stacked top={original.ob_sif} bottom={original.nazob} /></td>
                   <td className="wrap transformer-side">{original.polje_trafo ?? "—"}</td>
-                  <td className="wrap"><Stacked top={eventType} bottom={tipd === 2 ? null : original.vrem_usl} /></td>
+                  <td className="wrap">{editor("vrstaDogadjaja", correction?.id_s_vrpd, originalType, eventType) ?? <Stacked top={eventType} />}
+                    {tipd !== 2 && original.vrem_usl != null && <div>{original.vrem_usl}</div>}</td>
                   {tipd === 2 ? (
                     <td className="wrap"><Stacked top={original.grraz} bottom={original.razlog} /></td>
                   ) : (

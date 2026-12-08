@@ -7,9 +7,10 @@ import SpinnerMini from "@tis/ui/SpinnerMini";
 import MonthlyPreparationControls, {
   MonthlyPreparationPagination,
 } from "../features/monthlyPreparation/MonthlyPreparationControls";
+import toast from "react-hot-toast";
 import MonthlyPreparationTable from "../features/monthlyPreparation/MonthlyPreparationTable";
 import MonthlyPreparationEditToolbar from "../features/monthlyPreparation/MonthlyPreparationEditToolbar";
-import MonthlyPreparationConflictDialog, { MonthlyPreparationLeaveDialog } from "../features/monthlyPreparation/MonthlyPreparationConflictDialog";
+import MonthlyPreparationConflictDialog, { MonthlyPreparationDiscardDialog, MonthlyPreparationLeaveDialog } from "../features/monthlyPreparation/MonthlyPreparationConflictDialog";
 import { getMonthlyPreparation } from "../services/apiMMPreparation";
 import { usePreparationEditSession } from "../features/monthlyPreparation/usePreparationEditSession";
 import MonthlyPreparationDetails, { MonthlyPreparationCommissionDecisions } from "../features/monthlyPreparation/MonthlyPreparationDetails";
@@ -263,7 +264,7 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
         ? "Нема догађаја за изабрани период."
         : "Нема догађаја који одговарају критеријуму претраге."}</Notice> : (
         <MonthlyPreparationTable groups={visibleGroups} tipd={data.tipd}
-          commission={commission} selected={selected}
+          commission={commission} selected={selected} canEdit={canEdit} onEdit={onEdit} lov={lov}
           onSelect={(group, item) => setSelection({ event: eventKey(group), item: item?.id_pi_dd })} />
       )}
       <Summary>
@@ -283,7 +284,7 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
 
   return (
     <Results>
-      <MonthlyPreparationCommissionDecisions event={event} commission={commission} canEdit={canEdit} onEdit={onEdit} />
+      <MonthlyPreparationCommissionDecisions event={event} commission={commission} />
       {selected ? (
         <SplitArea style={{ "--table-share": tableShare + "fr", "--details-share": (100 - tableShare) + "fr" }}>
           {tablePane}
@@ -300,7 +301,7 @@ const saveErrors = {
   invalid_request: "Захтев за чување није исправан.",
   invalid_field_value: "Проверите вредност измењених поља.",
   payload_too_large: "Захтев прелази 20 MiB.",
-  unauthenticated: "Пријавите се поново пре наставка.",
+  unauthenticated: "Провера пријаве је у току. Покушајте поново након потврде закључавања.",
   preparation_forbidden: "Немате право за чување измена.",
   field_forbidden: "Немате право измене једног од поља.",
   ambiguous_profile: "Пронађено је више профила за месечну припрему.",
@@ -340,6 +341,7 @@ export default function MonthlyPreparation() {
     pendingLeave.current = action;
     setLeaveAction(action);
   }
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [checkingRecoveredDraft, setCheckingRecoveredDraft] = useState(false);
   const [resolution, setResolution] = useState(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
@@ -472,10 +474,7 @@ export default function MonthlyPreparation() {
 
   function discardDraft() {
     if (actionInFlight.current || resolution?.kind === "unknown") return;
-    if (hasDraft && window.confirm("Да ли желите да одбаците све локалне измене?")) {
-      clearLocal();
-      setSaveNotice(null);
-    }
+    if (hasDraft) setDiscardOpen(true);
   }
 
   async function continueWith(action) {
@@ -530,6 +529,7 @@ export default function MonthlyPreparation() {
         // The write is confirmed. Clear immediately, even if the follow-up GET hangs.
         clearLocal();
         setSaveNotice({ refreshing: true });
+        toast.success("Измене су успешно сачуване.");
       });
       if (!outcome) return;
       const { result, refreshed } = outcome;
@@ -596,9 +596,14 @@ export default function MonthlyPreparation() {
       {draftError && hasDraft && <Notice role="alert">{draftError === "payload_too_large"
         ? "Нацрт прелази 20 MiB." : "Исправите неважеће вредности пре чувања."}</Notice>}
       {blocked && <Notice role="alert">Исти захтев са непотврђеним исходом не може поново да се пошаље.</Notice>}
-      {saveNotice && <PreparationSaveNotice notice={saveNotice} onRefresh={async () => {
+      {saveNotice && !(editSession.canEdit && ["unauthenticated", "authentication_pending"].includes(saveNotice.error)) && <PreparationSaveNotice notice={saveNotice} onRefresh={async () => {
         const refreshed = await editSession.refreshForEditing();
         if (refreshed) setSaveNotice((current) => current === saveNotice ? { ...current, refreshed } : current);
+      }} />}
+      {discardOpen && <MonthlyPreparationDiscardDialog onStay={() => setDiscardOpen(false)} onDiscard={() => {
+        clearLocal();
+        setSaveNotice(null);
+        setDiscardOpen(false);
       }} />}
       {leaveAction && !resolution && <MonthlyPreparationLeaveDialog canSave={canSave} saving={saving}
         onSave={() => void saveChanges(leaveAction)} onDiscard={() => void discardAndContinue()}

@@ -1,9 +1,8 @@
 import styled from "styled-components";
-import { describePreparationChoice, preparationCommissionNames } from "./MonthlyPreparationTable";
+import { describePreparationChoice, preparationCommissionNames } from "./preparationDisplay";
 
 import Button from "@tis/ui/Button";
 import { canEditPreparationField, isPreparationEditValue, preparationUTF8Size } from "./preparationEditRules";
-import { preparationItemValues } from "./preparationDisplay";
 
 const Decisions = styled.div`
   display: flex;
@@ -100,33 +99,21 @@ const LocalMark = styled.span`
   font-weight: 600;
 `;
 
-const choiceOption = { "0": "0", "1": "1", " ": "legacy" };
 
-export function MonthlyPreparationCommissionDecisions({ event, commission, canEdit, onEdit }) {
+export function MonthlyPreparationCommissionDecisions({ event, commission }) {
   return (
     <Decisions role="group" aria-label="Одлуке комисија за означени догађај">
       {preparationCommissionNames.map((name, index) => {
         const code = String(index + 1);
         const active = code === commission.sifra;
         const choice = event?.izboriKomisija[index];
-        const selectedOption = choice == null ? "" : (choiceOption[choice] ?? "other");
         const description = event ? describePreparationChoice(choice) : "Нема означеног догађаја";
-        const editable = event && active && canEdit && canEditPreparationField(code, event.kljuc.id_s_tipd, "event", "izborKomisije");
         const changed = active && event?.draftFields?.includes("izborKomisije");
         return (
           <Decision key={code} aria-current={active ? "true" : undefined}
             title={`Комисија ${name}: ${description}. 1 — изабран; 0 — разматран, није изабран; празно — није разматран.`}>
             <span>{name}{changed && <LocalMark aria-label="Локална измена">●</LocalMark>}</span>
-            {editable ? (
-              <select aria-label={`Избор комисије ${name}`} value={selectedOption}
-                onChange={(input) => onEdit(event, null, "izborKomisije", input.target.value || null)}>
-                <option value="">Празно</option>
-                <option value="0">0</option>
-                <option value="1">1</option>
-                {selectedOption === "legacy" && <option value="legacy" disabled>Затечени размак</option>}
-                {selectedOption === "other" && <option value="other" disabled>Затечена вредност</option>}
-              </select>
-            ) : <Value aria-label={description}>{choice === "0" || choice === "1" ? choice : "\u00a0"}</Value>}
+            <Value aria-label={description}>{choice === "0" || choice === "1" ? choice : "\u00a0"}</Value>
           </Decision>
         );
       })}
@@ -153,7 +140,7 @@ function TextEditor({ title, field, value, tipd, changed, editable, onChange }) 
   );
 }
 
-function CorrectionEditor({ field, correction, original, effective, changed, tipd, lov, editable, onChange }) {
+export function CorrectionEditor({ field, correction, original, effective, changed, tipd, lov, editable, onChange }) {
   const title = { vrstaDogadjaja: "Врста догађаја", trajanje: "Трајање", napomena: "Напомена" }[field];
   const isType = field === "vrstaDogadjaja";
   const format = tipd === 3 ? "DD:HH" : "HH:MM";
@@ -163,7 +150,7 @@ function CorrectionEditor({ field, correction, original, effective, changed, tip
   const invalid = changed && !isPreparationEditValue(field, correction, tipd);
 
   return (
-    <Panel>
+    <Panel onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
       <h3>{title}{changed && <LocalMark>Измењено</LocalMark>}</h3>
       <CorrectionSummary>
         <dt>Изворна вредност</dt><dd>{original ?? "—"}</dd>
@@ -204,54 +191,39 @@ function CorrectionEditor({ field, correction, original, effective, changed, tip
   );
 }
 
-export default function MonthlyPreparationDetails({ selected, commission, tipd, canEdit, onEdit, lov }) {
+export default function MonthlyPreparationDetails({ selected, commission, tipd, canEdit, onEdit }) {
   if (!selected) return null;
   const { event, item } = selected;
   const code = commission.sifra;
-  const showNote = item && ["2", "3", "4"].includes(code);
-  const showCorrectionDetails = showNote && (canEdit || item.draftFields?.length > 0);
-  const correction = item?.korekcijePoKomisiji?.[code];
-  const values = preparationItemValues(item, tipd, code);
-  const editField = (itemId, field, value) => onEdit(event, itemId, field, value);
+  const note = item?.korekcijePoKomisiji?.[code]?.napomena;
   const editable = (scope, field) => canEdit && canEditPreparationField(code, tipd, scope, field);
   const edited = (target, field) => Boolean(target?.draftFields?.includes(field));
-  const descriptionField = tipd === 4 ? "opisT4" : "opis";
-  const descriptionTitle = tipd === 4 ? "Опис" : "Опис ставке";
-  const descriptionTarget = tipd === 4 ? event : item;
+  const fieldProps = (target, itemId, field, value) => ({
+    field, value, tipd, changed: edited(target, field),
+    editable: editable(itemId === null ? "event" : "item", field),
+    onChange: (next) => onEdit(event, itemId, field, next),
+  });
 
   return (
     <Details tabIndex={0} aria-label="Детаљи означеног догађаја">
-      {showNote && !showCorrectionDetails && <Panel>
-        <h3>Напомена ({preparationCommissionNames[Number(code) - 1]})</h3>
-        <Text>{correction?.napomena ?? "—"}</Text>
+      {item && <Panel>
+        <h3>ПОДАЦИ О СТАВЦИ · {item.id_pi_dd}</h3>
+        <h4>Опис ставке</h4>
+        <TextEditor title="Опис ставке" {...fieldProps(item, item.id_pi_dd, "opis", item.opis)} />
+        {["2", "3", "4"].includes(code) && <>
+          <h4>Напомена ({preparationCommissionNames[Number(code) - 1]})</h4>
+          <TextEditor title="Напомена" {...fieldProps(item, item.id_pi_dd, "napomena", note)} />
+        </>}
+        {editable("item", "opis") && <Text>Измену у пољу ОПИС уради и у пољу ТЕКСТ</Text>}
       </Panel>}
-      {showCorrectionDetails && <>
-        <CorrectionEditor field="napomena" correction={correction?.napomena} effective={values.note}
-          changed={edited(item, "napomena")} tipd={tipd} editable={editable("item", "napomena")}
-          onChange={(value) => editField(item.id_pi_dd, "napomena", value)} />
-        <CorrectionEditor field="vrstaDogadjaja" correction={correction?.id_s_vrpd} original={values.originalType}
-          effective={values.eventType} changed={edited(item, "vrstaDogadjaja")} tipd={tipd} lov={lov}
-          editable={editable("item", "vrstaDogadjaja")}
-          onChange={(value) => editField(item.id_pi_dd, "vrstaDogadjaja", value)} />
-        {values.showCommissionDuration && <CorrectionEditor field="trajanje" correction={correction?.trajanje}
-          original={item.original.trajanje} effective={values.duration} changed={edited(item, "trajanje")}
-          tipd={tipd} editable={editable("item", "trajanje")}
-          onChange={(value) => editField(item.id_pi_dd, "trajanje", value)} />}
-      </>}
       <Panel>
-        <h3>{descriptionTitle}{edited(descriptionTarget, descriptionField) && <LocalMark>Измењено</LocalMark>}</h3>
-        <TextEditor title={descriptionTitle} field={descriptionField} value={tipd === 4 ? event.opist4 : item?.opis}
-          tipd={tipd} changed={edited(descriptionTarget, descriptionField)}
-          editable={Boolean(descriptionTarget && editable(tipd === 4 ? "event" : "item", descriptionField))}
-          onChange={(value) => editField(tipd === 4 ? null : item.id_pi_dd, descriptionField, value)} />
-      </Panel>
-      <Panel>
-        <h3>Текст догађаја{edited(event, "tekst") && <LocalMark>Измењено</LocalMark>}</h3>
-        <TextEditor title="Текст догађаја" field="tekst" value={event.tekst}
-          tipd={tipd} changed={edited(event, "tekst")} editable={editable("event", "tekst")}
-          onChange={(value) => editField(null, "tekst", value)} />
-        {canEdit && code === "2" && tipd !== 4 &&
-          <Text>Опис ставке и текст догађаја по потреби ручно усагласите.</Text>}
+        <h3>ПОДАЦИ О ДОГАЂАЈУ · {event.kljuc.id1}</h3>
+        {tipd === 4 && <>
+          <h4>Опис</h4>
+          <TextEditor title="Опис" {...fieldProps(event, null, "opisT4", event.opist4)} />
+        </>}
+        <h4>Текст догађаја</h4>
+        <TextEditor title="Текст догађаја" {...fieldProps(event, null, "tekst", event.tekst)} />
       </Panel>
     </Details>
   );
