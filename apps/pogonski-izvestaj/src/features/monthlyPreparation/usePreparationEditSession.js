@@ -4,6 +4,7 @@ import {
   acquirePreparationLock,
   getMonthlyPreparation,
   getPreparationLock,
+  getPreparationEditor,
   heartbeatPreparationLock,
   releasePreparationLock,
   savePreparationChanges,
@@ -16,6 +17,7 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
   const status = usePreparationLockStatus({ year, month }, enabled);
   const [controller] = useState(() => createPreparationEditSession({
     acquire: acquirePreparationLock,
+    readEditor: getPreparationEditor,
     heartbeat: heartbeatPreparationLock,
     release: releasePreparationLock,
     submitSave: savePreparationChanges,
@@ -89,7 +91,7 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
     finish: controller.finish,
     recoverLease: async () => {
       if (!enabled || controller.getSnapshot().phase !== "lost" || !controller.getSnapshot().online) return;
-      if (await controller.finish(false)) await controller.start({ year, month }, tipd, commission);
+      await controller.recover({ year, month }, tipd, commission);
     },
     save: controller.save,
     refreshForEditing: controller.refreshForEditing,

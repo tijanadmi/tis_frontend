@@ -7,6 +7,7 @@ const messages = {
   preparation_forbidden: "Немате право приступа припреми.",
   field_forbidden: "Немате право измене овог поља.",
   ambiguous_profile: "Пронађено је више профила за месечну припрему.",
+  lock_profile_changed: "Профил за месечну припрему је промењен.",
   lock_occupied: "Период је већ закључан.",
   lock_invalid_or_expired: "Закључавање више није важеће.",
   lock_busy: "Подаци су тренутно заузети.",

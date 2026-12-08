@@ -2,7 +2,7 @@ const heartbeatInterval = 30_000;
 const leaseDuration = 300_000;
 const saveTimeout = 120_000;
 
-const lostCodes = new Set(["lock_invalid_or_expired", "preparation_forbidden", "ambiguous_profile", "profile_changed"]);
+const lostCodes = new Set(["lock_invalid_or_expired", "preparation_forbidden", "ambiguous_profile", "lock_profile_changed"]);
 const authCodes = new Set(["unauthenticated", "authentication_pending"]);
 
 function samePeriod(left, right) {
@@ -18,7 +18,7 @@ function confirmedExpiry(response, period, sentAt) {
 }
 
 export function createPreparationEditSession({
-  acquire, heartbeat, release, submitSave, refreshPoint, readStatus, statusChanged,
+  acquire, readEditor, heartbeat, release, submitSave, refreshPoint, readStatus, statusChanged,
   now = Date.now, schedule = setTimeout, unschedule = clearTimeout,
 }) {
   const listeners = new Set();
@@ -169,7 +169,7 @@ export function createPreparationEditSession({
     }
   }
 
-  async function start(period, requestedPoint, commission) {
+  async function start(period, requestedPoint, commission, expectedEditor) {
     if (!attached || !online || lease || pendingAcquire || uncertainAcquire) return;
     const attempt = { period: { ...period }, commission };
     pendingAcquire = attempt;
@@ -177,11 +177,18 @@ export function createPreparationEditSession({
     const sentAt = now();
     publish("acquiring");
     try {
+      const editor = readEditor ? await readEditor() : null;
+      if (!attached || pendingAcquire !== attempt) return;
+      if (expectedEditor !== undefined && editor !== expectedEditor) {
+        publish("review", "lock_profile_changed");
+        return;
+      }
       const response = await acquire(attempt.period);
       if (!attached || pendingAcquire !== attempt) return;
       const expiry = confirmedExpiry(response, attempt.period, sentAt);
       lease = {
         ...attempt,
+        editor,
         token: response.lockToken,
         confirmed: expiry !== null && online && now() < expiry,
         expiresAt: expiry ?? sentAt,
@@ -349,6 +356,16 @@ export function createPreparationEditSession({
       return loadPoint(lease);
     },
     start,
+    async recover(period, requestedPoint, commission) {
+      const previous = lease;
+      if (!previous?.lost || !samePeriod(previous.period, period) || previous.commission !== commission) return;
+      try {
+        if (readEditor && await readEditor() !== previous.editor) return;
+      } catch {
+        return;
+      }
+      if (current(previous) && await finish(false)) await start(period, requestedPoint, commission, previous.editor);
+    },
     save,
     finish,
   };

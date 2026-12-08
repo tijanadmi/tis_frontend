@@ -70,6 +70,14 @@ export function getPreparationLock(period, signal) {
   return readEditingPreparation(`${lockPath}?${query}`, signal);
 }
 
+export async function getPreparationEditor() {
+  const user = await readEditingPreparation("/users/get_user_by_token");
+  if (!Number.isSafeInteger(user?.user_id) || user.user_id <= 0) {
+    throw new PreparationAPIError(0, { code: "authentication_pending" });
+  }
+  return user.user_id;
+}
+
 export function acquirePreparationLock(period, signal) {
   return sendAuthenticatedMutation({ url: `${API_URL}${lockPath}`, method: "POST",
     body: JSON.stringify(lockPeriod(period)), signal, kind: "acquire" });

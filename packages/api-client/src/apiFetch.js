@@ -4,6 +4,7 @@ const API_URL = import.meta.env.VITE_BACKEND_URL;
 
 let refreshInFlight;
 let accessExpiry = 0;
+let refreshGeneration = 0;
 
 export function refreshAccess() {
   if (!refreshInFlight) {
@@ -28,7 +29,8 @@ export async function apiFetch(url, options = {}) {
   }
 
   // Ako jeste 401 → pokušaj refresh
-  const refreshed = await refreshAccess();
+  if (options.signal?.aborted) return response;
+  const refreshed = refreshGeneration !== generation || await refreshAccess();
 
   if (!refreshed || options.signal?.aborted) {
     return response; // refresh nije uspeo → ostaje 401
@@ -54,6 +56,7 @@ async function attemptTokenRefresh() {
     }
 
     const data = await res.json().catch(() => null);
+    refreshGeneration++;
     accessExpiry = Date.parse(data?.access_token_expires_at) || 0;
     return true;
   } catch (error) {

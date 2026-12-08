@@ -2,6 +2,43 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createPreparationEditSession } from "./preparationEditSession.js";
 
+test("heartbeat authentication refusal preserves the same lease until contact is confirmed", async () => {
+  let beats = 0;
+  const { session, advance } = fixture({
+    async heartbeat(period, sentToken) {
+      assert.equal(sentToken, token);
+      if (++beats === 1) throw Object.assign(new Error(), { status: 401, code: "unauthenticated" });
+      return { period, locked: true, expiresInSeconds: 300 };
+    },
+  });
+  await session.start(june, 1, "2");
+  await settle();
+  advance(30_000);
+  await settle();
+  assert.equal(session.getSnapshot().code, "authentication_pending");
+  assert.equal(session.canEditNow(june, 1, "2"), false);
+  advance(60_000);
+  await settle();
+  assert.equal(session.canEditNow(june, 1, "2"), true);
+  assert.equal(session.getSnapshot().code, null);
+});
+
+test("a different authenticated user cannot reacquire a lease for a retained draft", async () => {
+  let editor = 1;
+  const { session, advance, calls } = fixture({
+    readEditor: async () => editor,
+    async heartbeat() { throw Object.assign(new Error(), { code: "lock_invalid_or_expired" }); },
+  });
+  await session.start(june, 1, "2");
+  await settle();
+  advance(30_000);
+  await settle();
+  editor = 2;
+  await session.recover(june, 1, "2");
+  assert.equal(session.getSnapshot().phase, "lost");
+  assert.deepEqual(calls.filter(([op]) => ["release", "acquire"].includes(op)), [["acquire", june]]);
+});
+
 const june = { year: 2099, month: 6 };
 const july = { year: 2099, month: 7 };
 const token = "0123456789ABCDEF0123456789ABCDEF";

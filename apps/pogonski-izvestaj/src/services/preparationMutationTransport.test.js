@@ -1,5 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
+test("SAVE transport distinguishes a pre-dispatch failure from a lost response after server work", async () => {
+  let serverWrites = 0;
+  for (const arrived of [false, true]) {
+    const fetcher = async () => {
+      if (!arrived) throw new TypeError("offline");
+      serverWrites++;
+      return { status: 200, ok: true, json: async () => { throw new Error("body interrupted"); } };
+    };
+    await assert.rejects(sendPreparationMutation({ url: "/save", method: "POST", kind: "save", fetcher }),
+      { outcomeUnknown: true, code: arrived ? "invalid_response" : "network_error" });
+  }
+  assert.equal(serverWrites, 1);
+});
 import { sendPreparationMutation } from "./preparationMutationTransport.js";
 
 const token = "0123456789ABCDEF0123456789ABCDEF";

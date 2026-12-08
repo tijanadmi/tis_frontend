@@ -14,6 +14,7 @@ import {
   createPreparationDraft,
   dropPreparationDraftChange,
   findPreparationDraftConflict,
+  firstPreparationDraftConflict,
   preparationDraftFingerprint,
   preparationLeaveChoices,
   rebasePreparationDraft,
@@ -25,6 +26,19 @@ import {
 } from "./preparationDraft.js";
 
 import { preparationItemValues } from "./preparationDisplay.js";
+
+test("reacquire compares only raw originals and treats a missing physical target as a conflict", () => {
+  const draft = setPreparationDraftValue(createPreparationDraft({
+    year: 2020, month: 2, tipd: 1, commission: "2",
+  }), { event, itemId, field: "vrstaDogadjaja", value: "51" });
+  assert.equal(firstPreparationDraftConflict(draft, [event]), null);
+  assert.equal(firstPreparationDraftConflict(draft, [{ ...event, stavke: [] }]).itemId, itemId);
+  const item = event.stavke[0];
+  const refreshed = { ...event, stavke: [{ ...item, korekcijePoKomisiji: {
+    ...item.korekcijePoKomisiji, "2": { ...item.korekcijePoKomisiji["2"], id_s_vrpd: "47" },
+  } }] };
+  assert.equal(firstPreparationDraftConflict(draft, [refreshed]).original, null);
+});
 
 const token = "0123456789ABCDEF0123456789ABCDEF";
 const key = { datizv: "2020-02-29T12:34:56", id_s_tipd: 1, id1: "9999999999999999998" };
