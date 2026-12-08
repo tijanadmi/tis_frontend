@@ -2,6 +2,20 @@ import { redirect } from 'react-router-dom';
 
 const API_URL = import.meta.env.VITE_BACKEND_URL;
 
+let refreshInFlight;
+let accessExpiry = 0;
+
+export function refreshAccess() {
+  if (!refreshInFlight) {
+    refreshInFlight = attemptTokenRefresh().finally(() => { refreshInFlight = undefined; });
+  }
+  return refreshInFlight;
+}
+
+export function ensureFreshAccess() {
+  return refreshInFlight ?? (accessExpiry > Date.now() + 15_000 ? Promise.resolve(true) : refreshAccess());
+}
+
 export async function apiFetch(url, options = {}) {
   const response = await fetch(url, {
     ...options,
@@ -14,9 +28,9 @@ export async function apiFetch(url, options = {}) {
   }
 
   // Ako jeste 401 → pokušaj refresh
-  const refreshed = await attemptTokenRefresh();
+  const refreshed = await refreshAccess();
 
-  if (!refreshed) {
+  if (!refreshed || options.signal?.aborted) {
     return response; // refresh nije uspeo → ostaje 401
   }
 
@@ -39,7 +53,8 @@ async function attemptTokenRefresh() {
       return false;
     }
 
-    console.log("Tokens refreshed");
+    const data = await res.json().catch(() => null);
+    accessExpiry = Date.parse(data?.access_token_expires_at) || 0;
     return true;
   } catch (error) {
     console.error("Refresh error:", error);

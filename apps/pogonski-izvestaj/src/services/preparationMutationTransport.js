@@ -1,6 +1,7 @@
 import { isPreparationDecimalID, isPreparationEventKey, isPreparationLockToken } from "../features/monthlyPreparation/preparationEditRules.js";
 
 const messages = {
+  authentication_pending: "Провера пријаве није потврђена. Покушајте поново.",
   invalid_request: "Захтев није исправан.",
   unauthenticated: "Пријавите се поново.",
   preparation_forbidden: "Немате право приступа припреми.",
@@ -71,14 +72,15 @@ async function responseError(response, kind) {
     payload = await response.json();
   } catch {
     // An interrupted SAVE response may have headers without its outcome code.
-    if (kind === "save") {
+    if (kind === "save" || (kind && response.status === 401)) {
       return new PreparationAPIError(response.status, { code: "invalid_response" }, true);
     }
   }
   const serverOutcomeUnknown = Boolean(kind) && response.status >= 500 &&
     !(response.status === 503 && payload?.code === "service_unavailable");
   const saveTimedOut = kind === "save" && response.status === 408;
-  return new PreparationAPIError(response.status, payload, serverOutcomeUnknown || saveTimedOut);
+  return new PreparationAPIError(response.status, payload, serverOutcomeUnknown || saveTimedOut ||
+    (Boolean(kind) && response.status === 401 && payload?.code !== "unauthenticated"));
 }
 
 export async function readPreparationResponse(response) {

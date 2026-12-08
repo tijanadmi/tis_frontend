@@ -204,6 +204,13 @@ export function findPreparationDraftTarget(draft, change, events) {
   return isPreparationRawValue(value) ? { event, value } : null;
 }
 
+export function firstPreparationDraftConflict(draft, events) {
+  return [...draft.changes.values()].find((entry) => {
+    const target = findPreparationDraftTarget(draft, entry, events);
+    return !target || target.value !== entry.original;
+  }) ?? null;
+}
+
 export function rebasePreparationDraftChange(draft, change, events) {
   const target = findPreparationDraftTarget(draft, change, events);
   if (!target) throw new PreparationDraftError("target_not_editable", change.key);

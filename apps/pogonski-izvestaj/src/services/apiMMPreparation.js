@@ -1,4 +1,4 @@
-import { apiFetch } from "@tis/api-client/apiFetch";
+import { apiFetch, ensureFreshAccess, refreshAccess } from "@tis/api-client/apiFetch";
 
 import { serializePreparationBatch } from "../features/monthlyPreparation/preparationDraft";
 import { isPreparationLockToken, isPreparationPeriod, isPreparationPoint } from "../features/monthlyPreparation/preparationEditRules";
@@ -39,6 +39,18 @@ async function readEditingPreparation(path, signal) {
   return readPreparationResponse(response);
 }
 
+async function sendAuthenticatedMutation(options) {
+  if (options.signal?.aborted || !await ensureFreshAccess() || options.signal?.aborted) {
+    throw new PreparationAPIError(0, { code: "authentication_pending" });
+  }
+  try {
+    return await sendPreparationMutation(options);
+  } catch (error) {
+    if (error.status === 401) void refreshAccess();
+    throw error;
+  }
+}
+
 function lockPeriod({ year, month }) {
   if (!isPreparationPeriod(year, month)) {
     throw new PreparationAPIError(0, { code: "invalid_request" });
@@ -59,22 +71,22 @@ export function getPreparationLock(period, signal) {
 }
 
 export function acquirePreparationLock(period, signal) {
-  return sendPreparationMutation({ url: `${API_URL}${lockPath}`, method: "POST",
+  return sendAuthenticatedMutation({ url: `${API_URL}${lockPath}`, method: "POST",
     body: JSON.stringify(lockPeriod(period)), signal, kind: "acquire" });
 }
 
 export function heartbeatPreparationLock(period, lockToken, signal) {
-  return sendPreparationMutation({ url: `${API_URL}${lockPath}/heartbeat`, method: "PUT",
+  return sendAuthenticatedMutation({ url: `${API_URL}${lockPath}/heartbeat`, method: "PUT",
     body: lockBody(period, lockToken), signal, kind: "heartbeat" });
 }
 
 export function releasePreparationLock(period, lockToken, signal) {
-  return sendPreparationMutation({ url: `${API_URL}${lockPath}/release`, method: "POST",
+  return sendAuthenticatedMutation({ url: `${API_URL}${lockPath}/release`, method: "POST",
     body: lockBody(period, lockToken), signal, kind: "release" });
 }
 
 export function savePreparationChanges(draft, lockToken, signal) {
-  return sendPreparationMutation({ url: `${API_URL}${savePath}`, method: "POST",
+  return sendAuthenticatedMutation({ url: `${API_URL}${savePath}`, method: "POST",
     body: serializePreparationBatch(draft, lockToken), signal, kind: "save" });
 }
 

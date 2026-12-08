@@ -2,7 +2,8 @@ const heartbeatInterval = 30_000;
 const leaseDuration = 300_000;
 const saveTimeout = 120_000;
 
-const lostCodes = new Set(["lock_invalid_or_expired", "preparation_forbidden", "ambiguous_profile", "unauthenticated"]);
+const lostCodes = new Set(["lock_invalid_or_expired", "preparation_forbidden", "ambiguous_profile", "profile_changed"]);
+const authCodes = new Set(["unauthenticated", "authentication_pending"]);
 
 function samePeriod(left, right) {
   return left?.year === right?.year && left?.month === right?.month;
@@ -62,7 +63,7 @@ export function createPreparationEditSession({
     if (session.saving) {
       publish("saving");
     } else if (!online || !session.confirmed || now() >= session.expiresAt) {
-      publish("uncertain", online ? "lease_unconfirmed" : "offline");
+      publish("uncertain", online ? (session.authPending ? "authentication_pending" : "lease_unconfirmed") : "offline");
     } else {
       publish(session.readyPoint === point ? "editing" : "verifying", session.readCode);
     }
@@ -124,11 +125,13 @@ export function createPreparationEditSession({
       if (!current(session) || session.ending || session.lost || revision !== session.contactRevision) return;
       const expiry = confirmedExpiry(response, session.period, sentAt);
       if (expiry === null) throw new Error("invalid_heartbeat");
+      session.authPending = false;
       session.expiresAt = expiry;
       session.confirmed = online && now() < expiry;
     } catch (error) {
       if (!current(session) || session.ending || session.lost || revision !== session.contactRevision) return;
       session.confirmed = false;
+      session.authPending = authCodes.has(error?.code) || error?.status === 401;
       if (lostCodes.has(error?.code)) {
         session.lost = true;
         publish("lost", error.code);
@@ -230,6 +233,7 @@ export function createPreparationEditSession({
       result = await submitSave(draft, session.token, abort.signal);
     } catch (error) {
       if (!current(session) || revision !== attachmentRevision) return null;
+      session.authPending = authCodes.has(error?.code) || error?.status === 401;
       if (lostCodes.has(error?.code) || error?.code === "field_forbidden") {
         session.lost = true;
         session.confirmed = false;

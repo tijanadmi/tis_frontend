@@ -38,6 +38,7 @@ const reviewErrors = {
 function describe(session) {
   if (session.canEdit) return "Режим измена · закључано у овом језичку";
   if (!session.online || session.code === "offline") return "Нема мрежне везе. Измене су онемогућене.";
+  if (session.code === "authentication_pending") return "Провера пријаве је у току. Измене су привремено онемогућене.";
   if (session.code === "refresh_failed") return "Подаци за измене нису могли да се учитају.";
   if (session.phase === "editing") return "Измене нису доступне за тренутне податке.";
   if (notices[session.phase]) return notices[session.phase];

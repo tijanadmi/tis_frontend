@@ -25,6 +25,7 @@ import {
   dropPreparationDraftChange,
   findPreparationDraftConflict,
   preparationDraftFingerprint,
+  firstPreparationDraftConflict,
   rebasePreparationDraft,
   rebasePreparationDraftChange,
   validatePreparationDraft,
@@ -334,6 +335,7 @@ export default function MonthlyPreparation() {
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState(null);
   const [leaveAction, setLeaveAction] = useState(null);
+  const [checkingRecoveredDraft, setCheckingRecoveredDraft] = useState(false);
   const [resolution, setResolution] = useState(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [recoveryRead, setRecoveryRead] = useState(null);
@@ -364,7 +366,7 @@ export default function MonthlyPreparation() {
   const context = { year, month: period.month, tipd: period.tipd, commission: commission?.sifra };
   const draftMatches = matchesPreparationDraft(local.draft, context);
   const canEdit = editSession.canEdit && dataQuery.isSuccess && Boolean(data) &&
-    !saving && !resolution && (!dirtyCount || draftMatches);
+    !saving && !resolution && !checkingRecoveredDraft && (!dirtyCount || draftMatches);
   const draftError = useMemo(() => hasDraft ? validatePreparationDraft(local.draft) : null, [hasDraft, local.draft]);
   const blocked = useMemo(() => hasDraft && blockedBatches.current.size > 0 && blockedBatches.current.has(preparationDraftFingerprint(local.draft)),
     [hasDraft, local.draft]);
@@ -387,6 +389,20 @@ export default function MonthlyPreparation() {
   }, [hasDraft, saving]);
 
   useEffect(() => () => { recoveryRevision.current++; }, []);
+
+  useEffect(() => {
+    if (!checkingRecoveredDraft || !editSession.canEdit || !data || !draftMatches || resolution) return;
+    const entry = firstPreparationDraftConflict(local.draft, data.dogadjaji);
+    if (!entry) {
+      setCheckingRecoveredDraft(false);
+      return;
+    }
+    const target = { kind: "conflict", draft: local.draft, entry };
+    recoveryRevision.current++;
+    setResolution(target);
+    setRecoveryOpen(true);
+    setRecoveryRead({ target, events: data.dogadjaji });
+  }, [checkingRecoveredDraft, editSession.canEdit, data, draftMatches, local.draft, resolution]);
 
   async function readRecovery(target) {
     const revision = ++recoveryRevision.current;
@@ -429,6 +445,7 @@ export default function MonthlyPreparation() {
         next = rebase ? rebasePreparationDraftChange(local.draft, resolution.entry, events)
           : dropPreparationDraftChange(local.draft, resolution.entry);
       }
+      if (!next?.changes.size) setCheckingRecoveredDraft(false);
       setLocal({ draft: next, error: false });
       setResolution(null);
       setSaveNotice(null);
@@ -442,6 +459,7 @@ export default function MonthlyPreparation() {
   }
 
   function clearLocal() {
+    setCheckingRecoveredDraft(false);
     setLocal({ draft: null, error: false });
     setResolution(null);
     closeRecovery();
@@ -565,7 +583,8 @@ export default function MonthlyPreparation() {
           resolution={resolution} onRecovery={() => openRecovery(resolution)} onRecoverLease={() => {
             recoveryRevision.current++;
             setRecoveryRead(null);
-            void editSession.recoverLease();
+            if (draftMatches && hasDraft) setCheckingRecoveredDraft(true);
+          void editSession.recoverLease();
           }} />}
       {draftError && hasDraft && <Notice role="alert">{draftError === "payload_too_large"
         ? "Нацрт прелази 20 MiB." : "Исправите неважеће вредности пре чувања."}</Notice>}
