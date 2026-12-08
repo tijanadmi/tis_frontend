@@ -72,3 +72,15 @@ Odobren je pravac za 91.7.E.3: samo PGI prelazi na React Router data router uz i
 Ciljana korekcija 91.7.E.1 označava SAVE HTTP 408 i prekid ili nečitljivo telo odgovora kao nepoznat ishod. Potvrđene, čitljive backend greške zadržavaju postojeću klasifikaciju. Rok od dva minuta i transport bez retry-ja i replay-a ostaju na snazi. Dodati su testovi za 408, abort, nečitljivo telo i poznata odbijanja. Izvršeni su samo statički pregled i git diff --check.
 
 91.7.B–E.1 čekaju izvršavanje testova. 91.7.E.3 je odložena do uspešne osnovne verifikacije na poslovnom računaru i zasebnog odobrenja početka implementacije. [Vodič za verifikaciju](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md)
+
+## Korekcije posle funkcionalnog testiranja 08.12.2026.
+
+Na testiranom frontendu c8a402a prošla su 34 automatska testa i PGI build. Na backendu b46e217 prošli su Go test, build i vet. Na EMSDB19CTEST ZAM je potvrdio read-only, T1–T4, grupni izbor, višeredni SAVE, sirove CLOB vrednosti, optimistički konflikt i atomarnost. Julski fixture tog izvršavanja je očišćen posle devet operacija i 21 istorijskog sloga, uz nula preostalih osnovnih, istorijskih i lock redova.
+
+- F.1 uvodi koordinisan refresh, aditivni access_token_expires_at, preflight pre mutacije i privremeni oporavak heartbeat-a. Heartbeat i SAVE ostaju serijalizovani. Zaštićeni mutation transport šalje svaki zahtev jednom, a nepouzdani 401, 408 i prekinut odgovor obrađuju se konzervativno. Pri ponovnom acquire-u sa draft-om porede se sirove originalne vrednosti prema punim ključevima.
+- F.2 razdvaja otkazano PGI čitanje od stvarne greške i čuva odluku o lokalnoj promeni filtera do ishoda operacije. Pokriće globalne navigacije i odjave pripada E.3.
+- F.3 je odluka da se zadrži lease od pet minuta, heartbeat na 30 sekundi i konzervativni server-derived rok. Izmene Oracle paketa i DDL nisu potrebni.
+- F.4 smešta izbor, LOV i trajanje u tabelu, razdvaja stavku od događaja u detaljima, dorađuje status, akcije i dijaloge i prikazuje toast na potvrđen SAVE.
+- F.5 definiše objedinjenu verifikaciju 09.12.2026. prema vodiču MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md. Korekcije još zahtevaju funkcionalnu proveru sa novim namenskim fixture-om, proveru istorije i čisto završno stanje.
+
+91.7.E.3 je odložena do regresije i razrade zaštite draft-a pri prinudnom gubitku autentifikacije. 91.7 ostaje otvorena.

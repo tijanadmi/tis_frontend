@@ -1,42 +1,33 @@
-# 91.7.B–E.1 — Verifikacija React editovanja na poslovnom računaru
+# 91.7 — Objedinjena verifikacija korekcija 09.12.2026.
 
 Radni direktorijumi su `D:\go_workspace\ddn_rdc` i `D:\react_workspace\tis_frontend`. Sve upisne provere koriste odobreni EMSDB19CTEST, namenski julski fixture i testne naloge. Razvojnu verifikaciju voditi po redosledu ispod. Zabeležiti efektivne SHA vrednosti, prolaz/pad i potvrđene ID_OPERACIJE. Ne beležiti Oracle DSN, cookie-je, JWT ili lock tokene.
 
 ## 1. Preuzimanje izmena uz očuvanje lokalnog rada
 
-Najpre proveriti status oba postojeća repozitorijuma. `fetch` ne menja radne fajlove. Ako je checkout čist, grana je main i nema lokalnih commitova koji je odvajaju od origin/main, primeniti samo fast-forward. Ako postoje lokalne izmene, drugi branch ili lokalni commitovi, postojeći checkout ostaviti na miru i otvoriti poseban worktree sa preuzetog origin/main. Poseban worktree koristi odobrenu konfiguraciju i sopstvene postojeće zavisnosti. Ako nedostaju, zaustaviti se i usaglasiti pripremu sa vlasnikom računara pre pokretanja.
+Najpre sačuvati izlaz statusa i pregledati razliku lokalnih i dolaznih fajlova. Fast-forward je dozvoljen i sa lokalnim izmenama ako nema preklapanja. Worktree koristiti samo kada je potreban.
 
 ```powershell
 $backend = 'D:\go_workspace\ddn_rdc'
 $frontend = 'D:\react_workspace\tis_frontend'
-
 foreach ($repo in @($backend, $frontend)) {
     git -C $repo status --short --branch
     git -C $repo fetch origin
     if ($LASTEXITCODE -ne 0) { throw "Fetch nije uspeo za $repo" }
-    git -C $repo log --oneline --left-right HEAD...origin/main
-}
-```
-
-Za čiste checkout-e na main grani:
-
-```powershell
-foreach ($repo in @($backend, $frontend)) {
-    git -C $repo merge --ff-only origin/main
+    if ((git -C $repo branch --show-current) -ne 'main') { throw "Proveriti aktivnu granu za $repo" }
+    git -C $repo merge-base --is-ancestor HEAD origin/main
     if ($LASTEXITCODE -ne 0) { throw "Fast-forward nije moguć za $repo" }
+    $local = @(git -C $repo diff --name-only HEAD) + @(git -C $repo ls-files --others --exclude-standard)
+    $incoming = @(git -C $repo diff --name-only HEAD origin/main)
+    $overlap = @($local | Where-Object { $_ -in $incoming })
+    if ($overlap.Count) { throw "Lokalni i dolazni fajlovi se preklapaju: $overlap" }
+    git -C $repo merge --ff-only origin/main
+    if ($LASTEXITCODE -ne 0) { throw "Ažuriranje nije uspelo za $repo" }
     git -C $repo rev-parse HEAD
     git -C $repo status --short --branch
 }
 ```
 
-Za checkout koji mora ostati netaknut, primeniti samo odgovarajuću komandu i dalje koristiti novu putanju:
-
-```powershell
-git -C $backend worktree add --detach 'D:\go_workspace\ddn_rdc-91-7-verification' origin/main
-git -C $frontend worktree add --detach 'D:\react_workspace\tis_frontend-91-7-verification' origin/main
-```
-
-**Očekivano** — izabrani checkout-i sadrže novu korekciju SAVE transporta, a prethodne lokalne izmene su i dalje dostupne. **Stop** — neuspešan fetch, neočekivani SHA ili neusaglašena konfiguracija testnog checkout-a.
+Pregledati i ignorisane lokalne konfiguracije ako dolazni diff uvodi fajl na istoj putanji. Zaustaviti se pri svakom riziku prepisivanja. Potvrditi dostavljene SHA vrednosti pre pokretanja.
 
 ## 2. Node testovi i PGI build bez Oracle-a
 
@@ -63,7 +54,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Frontend diff check nije prošao.' }
 
 ```powershell
 Set-Location $backend
-$env:TIS_ORACLE_TEST = '0'
+@('TIS_ORACLE_TEST','TIS_ORACLE_TEST_LOCK','TIS_ORACLE_TEST_LOCK_HTTP',
+  'TIS_ORACLE_TEST_LOCK_CANCELLATION','TIS_ORACLE_TEST_LOCK_DIAGNOSTICS',
+  'TIS_ORACLE_TEST_PREP_CLOB','TIS_ORACLE_TEST_PREP_SAVE',
+  'TIS_ORACLE_TEST_PREP_SAVE_REPOSITORY','TIS_ORACLE_TEST_PREP_SAVE_HTTP') |
+    ForEach-Object { Set-Item -Path "Env:$_" -Value '0' }
 $env:TIS_ORACLE_TEST_LOCK = '0'
 $env:TIS_ORACLE_TEST_PREP_SAVE = '0'
 
@@ -86,7 +81,11 @@ Proveriti postojeći odobreni Go `app.env` za EMSDB19CTEST pod TED i LDAP testnu
 ```powershell
 # Backend
 Set-Location 'D:\go_workspace\ddn_rdc'
-$env:TIS_ORACLE_TEST = '0'
+@('TIS_ORACLE_TEST','TIS_ORACLE_TEST_LOCK','TIS_ORACLE_TEST_LOCK_HTTP',
+  'TIS_ORACLE_TEST_LOCK_CANCELLATION','TIS_ORACLE_TEST_LOCK_DIAGNOSTICS',
+  'TIS_ORACLE_TEST_PREP_CLOB','TIS_ORACLE_TEST_PREP_SAVE',
+  'TIS_ORACLE_TEST_PREP_SAVE_REPOSITORY','TIS_ORACLE_TEST_PREP_SAVE_HTTP') |
+    ForEach-Object { Set-Item -Path "Env:$_" -Value '0' }
 $env:HTTP_SERVER_ADDRESS = '127.0.0.1:8081'
 $env:FRONTEND_DOMAIN = 'localhost'
 $env:SECURE_COOKIE = 'false'
@@ -156,3 +155,82 @@ U TOAD-u prvo potvrditi svih šest Oracle identifikacionih parametara. U namensk
 3. U novoj PGI sesiji izvršiti postojeći CLEANUP za `2099-07`, novi run ID, novih sedam ID-jeva u redosledu ITEM i isključivo potvrđene UUID-jeve. Potvrditi `COMMITTED|CLEANUP` i očekivane brojeve brisanja istorije. Pokrenuti postojeći POSTCHECK sa istim novim run ID-jem i sedam novih fizičkih ID-jeva. Očekivati `CLEAN|0|0|0|0|0`.
 4. Iz nezavisnih sesija pod PGI i TED ponoviti read-only count provere. Po periodu `[DATE '2099-07-01', DATE '2099-08-01')` proveriti PI_DDD, PI_DD i PI_DDD_HIST prema DATIZV; PI_MM_LOCK proveriti po `PERIOD = DATE '2099-07-01'`. Dodatno proveriti novih sedam ID-jeva u osnovnoj PI_DD i PI_DD_HIST i novu UUID listu u obe istorijske tabele, nezavisno od perioda. Svaki broj mora biti nula. Ne koristiti stari `audit-cleanup.sql`.
 5. Evidentirati SHA oba repozitorijuma, prolaz svih provera, uparene UUID-jeve i rezultat čišćenja. Prelazak na 91.7.E.3 zahteva potvrđene testove i build, read-only regresiju, stabilan lease i pouzdan rezultat SAVE-a/konflikta, potvrđenu istoriju i čisto završno stanje fixture-a, kao i zasebno odobrenje početka implementacije. Analiza očuvanja draft-a pri prinudnom gubitku autentifikacije ostaje obavezna pre te implementacije.
+
+## 10. Redosled scenarija za 09.12.2026.
+
+Prvo izvršiti korake 1–6. Pokrenuti po jedan zaseban browser profil za ZAM, VN i DV. Drugi korisnik ZAM koristi dodatni profil. Dva taba unutar običnog profila dele autentifikaciju. U periodu čekanja na access token ili lease koristiti druge profile za read-only ili za nepovezana komisijska polja. Oracle lease traje pet minuta, heartbeat 30 sekundi. Oracle DDL korak ne postoji.
+
+Za svaki red evidentirati ID, komisiju, SHA, vreme, stvarni HTTP/UI rezultat i ishod odgovarajuće SQL provere iz odeljka 11. PASS znači da su sva navedena očekivanja ispunjena. FAIL prijaviti za odstupanje. BLOCKED koristiti kada nedostaje preduslov. Svaki P1 FAIL ili BLOCKED zaustavlja zavisne upise i nalaže proveru SQL stanja. P2 greška zaustavlja zavisni scenario, a neočekivan upis zaustavlja sve upise. P3 greška se evidentira i ostavlja nezavisne provere dostupnim.
+
+| ID | Prioritet / profil | Akcija i preduslov | Očekivano |
+| --- | --- | --- | --- |
+| 01 | P1 ZAM | Svež fixture, slobodan period. Dvoklik na početak izmene. | Jedan POST 201. Uređivanje posle svežeg GET 200. SQL L: jedan slog sa korisnikom i komisijom ZAM. Bez istorije. |
+| 02 | P1 ZAM | Preći sve tačke, sačekati dva heartbeat-a. | Jedan isti lock, PUT 200 približno svakih 30 s. L: DAT_LOCK isti, DAT_HEARTBEAT raste, rok približno 300 s nakon heartbeata. |
+| 03 | P1 drugi ZAM | Dok je 01 aktivan kliknuti početak izmena ili proveriti pokušaj u drugom tabu sa statusom učitanim pre 01. | Status prikazuje prvog vlasnika. Ako acquire stigne do servera, 409. L ostaje isti. |
+| 04 | P1 VN i DV | Paralelno otvoriti isti period u drugim profilima i preuzeti lock. | POST 201 po komisiji. L prikazuje odvojene slogove sa istim PERIOD i različitim ID_S_KOM. |
+| 05 | P1 ZAM | Proveriti stvarni TTL u odobrenoj backend konfiguraciji. Ostaviti dva ciklusa obnove uz isti draft ili dve namenske promene. Izvršiti jedan SAVE pre isteka pa drugi posle obnove. | Refresh 200, prethodni lock i draft ostaju, nema poruke o ponovnoj prijavi nakon potvrde. PUT 200, po jedan POST SAVE 200 po kliku. L isti DAT_LOCK, H po jedan UUID po potvrđenom batch-u. |
+| 06 | P1 ZAM | Oko roka obnove pokrenuti GET tačke ili statusa dok heartbeat dospeva. | Preklopljeni pozivi u tabu dele refresh. GET i heartbeat nastavljaju, bez duplog SAVE-a ili acquire-a. L potvrđuje isti lock. |
+| 07 | P1 ZAM | Isključiti vezu samo ZAM profila, dok draft postoji. Vratiti vezu pre isteka. | Edit i SAVE blokirani bez mreže. Po povratku GET status nije dovoljan. Isti token dobija potvrđen heartbeat 200, draft ostaje. L isti DAT_LOCK, novi DAT_HEARTBEAT. |
+| 08 | P1 ZAM | Sa draft-om ostaviti profil offline duže od DAT_EXPIRE prema L. U kompatibilnim profilima raditi 12–15. Vratiti vezu. | Heartbeat odbijen kao istekao lock, edit blokiran, draft vidljiv. Eksplicitni ponovni acquire, novi DAT_LOCK. Bez automatskog SAVE-a. |
+| 09 | P1 ZAM | Tokom 08, u namenskoj potvrđenoj sesiji primeniti odobrenu Forms simulaciju iz odeljka 8 za polje draft-a. | Pri ponovnom acquire-u konflikt je vidljiv pre SAVE-a. Posle prihvatanja jedne vrednosti ostale izmene ostaju. G/H potvrđuju samo simuliranu izmenu bez WEB istorije. |
+| 10 | P1 ZAM | Pokrenuti kontrolisanu simulaciju nepoznatog ishoda iz odeljka 12. | Nepoznat ishod, bez toasta, replay-a ili prelaska na drugi period. Proveriti G/I/H prema tome da li je server primio zahtev. |
+| 11 | P1 ZAM | Sa čistim draft-om simulirati gubitak odgovora na release kroz isti kontrolisani pristup. | Prikaz nepotvrđenog oslobađanja, stari period. L potvrđuje stvarno stanje. Nastaviti tek nakon eksplicitne potvrde release-a i SQL provere. |
+| 12 | P2 ZAM | T1 izmeniti izbor grupe sa dve stavke, OPIS i vrstu preko LOV, zasebno TEKST i napomenu. T2/T3 ponoviti dozvoljene izmene. | Izbor odmah na svim redovima grupe, izvorna vrsta ostaje. SAVE 200. G/I/H potvrđuju samo dozvoljena polja i jedan UUID po batch-u. |
+| 13 | P2 VN/DV | U T1/T2 upisati 25:59, u T3 02:23. Probati 10:60, odnosno 02:24, i vrednost dužu od osam bajtova. | Validni SAVE 200. Nevalidno blokirano u formi, bez POST-a/H. I: TRAJ_VNO ili TRAJ_DV. |
+| 14 | P2 VN/DV | Izabrati LOV, proveriti šifru i naziv, resetovati vrstu i trajanje. U drugoj komisiji pokušati izmenu tuđeg polja. | LOV GET 200 po tački, reset na NULL, efektivna izvorna vrednost. Tuđi editori odsutni, I/H samo sopstvene kolone. |
+| 15 | P2 komisija sa pravom samo izbora | Preuzeti slobodan lock te komisije i promeniti samo svoj izbor za grupu sa više stavki. | Jedina dostupna izmena je sopstveni KOM. SAVE 200, G/H samo jedna grupna promena. |
+| 16 | P2 ZAM | T4 promeniti izbor, TEKST i OPIST4. | Nema editora fizičke stavke. SAVE 200, G/H samo PI_DDD i PI_DDD_HIST, bez PI_DD izmena. |
+| 17 | P2 ZAM | Za dva konflikta odvojeno izabrati vrednost iz baze i zadržavanje svoje izmene. Za drugi eksplicitno sačuvati. | Prva odluka uklanja samo konfliktno polje. Druga priprema novi original i čeka klik. Prvobitni 409 ne dodaje H. Potvrđeni SAVE dodaje samo očekivanu istoriju. |
+| 18 | P2 ZAM | U jednom batch-u izmeniti dve stavke; na jednoj izazvati Forms konflikt. Potom vratiti odvojenu lokalnu izmenu na original. | 409 bez delimične izmene I/H. Vraćanje originala gasi izmenu. No-op bez promene DATIZM i H. |
+| 19 | P2 ZAM | Sa draft-om izabrati drugu tačku, redom Ostani, Odbaci, Sačuvaj i nastavi uz svež draft između pokušaja. | Ostani čuva draft i tačku. Odbaci menja tačku bez H. Sačuvaj daje jedan SAVE 200 pa GET. L isti. |
+| 20 | P2 ZAM | Ponoviti 19 za mesec. Kod prelaska na istorijski period koristiti samo pregled. Povratak na julski fixture zahteva novi acquire. | Ostani čuva filter i lock. Odbaci daje release 204 i promenu perioda bez H. Sačuvaj daje SAVE 200, release 204 pa novi GET. |
+| 21 | P2 ZAM | Ponoviti 20 za godinu, uz eksplicitni Enter ili blur. Posebno ponoviti sa konfliktom i sa izgubljenim odgovorom na release. | Neuspešan SAVE ostavlja draft i stari period. Ako je SAVE uspeo, nepotvrđen release ostavlja stari period sa već potvrđenim SAVE-om, bez ponavljanja. |
+| 22 | P2 ZAM | Brzo promeniti tačke više puta u režimu pregleda, pa ponoviti dok je dijalog otvoren. Usporiti GET kroz DevTools. | Poslednja potvrđena tačka prikazuje svoje podatke, stari odgovor ih ne prepisuje. Otkazani GET nema lažni HTTP 500 ni poruku. Za realnu grešku koristiti izolovani HTTP test. |
+| 23 | P2 ZAM | Izmeniti red, promeniti selekciju, stranicu i pretragu. Sačuvati dok je prvobitni red nevidljiv. | Brojač ostaje, batch uključuje nevidljiv red. I/H odgovaraju punom batch-u. |
+| 24 | P3 ZAM/VN/DV | Selektovati red, otvoriti izbor i LOV, uneti trajanje za VN/DV i promeniti fokus. | Inline editori samo u označenom redu i po pravima. Kontrole ne menjaju selekciju. Izvorna, korektivna i efektivna vrednost se razlikuju. |
+| 25 | P3 ZAM | Pregledati donji panel za T1 pa T4. | Dve jasne celine, jedan prikaz napomene, ZAM upozorenje i nezavisni OPIS/TEKST. T4 samo grupa. |
+| 26 | P3 ZAM | Pregledati status i dugmad u režimu pregleda, uređivanja, oporavka i gubitka. | Crveni status/vlasnik, ljubičasti početak, zeleni SAVE, crveni/narandžasti okviri, narandžasti brojač. Privremena autentifikacija se razlikuje od gubitka. |
+| 27 | P3 ZAM | Posle potvrđenog SAVE-a blokirati samo naknadni GET. Zatim ponovo učitati. | Jedan success toast, posebno upozorenje za čitanje. Edit ostaje blokiran do uspešnog GET-a. H potvrđuje SAVE. |
+| 28 | P3 ZAM | Otvoriti modal za odbacivanje i konflikt, proveriti fokus i oba izlaza. | Jasne akcije, lokalni datum, crveni naslov konflikta, tri različite vrednosti i bez SAVE-a na klik „ЗАДРЖИ МОЈУ ИЗМЕНУ“. |
+| 29 | P3 svi | Menjati temu, širinu i splitter, dok je red selektovan. Proveriti konzolu i dugme zajedničkog layout-a u portalu. | Čitljiv kontrast, funkcionalna selekcija, nezavisno skrolovanje, nema variation upozorenja. Nema DML-a u ovom koraku. |
+
+## 11. Oracle provere uz tabelu scenarija
+
+U TOAD-u sa potvrđenim identitetom primer bind vrednosti zameniti direktnim SQL literalima iz **novog** manifesta. Datum grupe mora sadržati sekunde. Za G, I i H sačuvati read-only snapshot pre i posle relevantnih scenarija. Očekivanja za H primeniti i na proveru konkretnih starih i novih vrednosti, bez zapisivanja celih tekstova u log.
+
+```sql
+-- L: u toku testiranja po namenskom mesecu, bez čitanja tokena
+SELECT ID_S_KOM, ID_USER, ID_KOR, DAT_LOCK, DAT_HEARTBEAT, DAT_EXPIRE,
+       CASE WHEN DAT_EXPIRE > SYSTIMESTAMP THEN 'ACTIVE' ELSE 'EXPIRED' END AS LOCK_STATE
+FROM PGI.PI_MM_LOCK WHERE PERIOD = DATE '2099-07-01' ORDER BY ID_S_KOM;
+
+-- G: po punom ključu i markeru za svih šest grupa
+SELECT DATPRI, DATIZM, KOM1, KOM2, KOM3, KOM4, KOM5, KOM6, KOM7, KOM8,
+       OPIST4, DBMS_LOB.GETLENGTH(TEKST) AS TEXT_LENGTH
+FROM PGI.PI_DDD
+WHERE DATIZV = TO_DATE(:datizv, 'YYYY-MM-DD"T"HH24:MI:SS')
+  AND ID_S_TIPD = :tipd AND ID1 = :id1
+  AND DATPRI = TO_DATE(:run_id, 'YYYYMMDDHH24MISS');
+
+-- I: ponoviti za ciljane fizičke ID iz manifesta
+SELECT ID_PI_DD, DATPRI, DATIZM, ID_S_VRPD, ID_S_VRPD_ZAM, ID_S_VRPD_VNO,
+       ID_S_VRPD_DV, TRAJ_VNO, TRAJ_DV
+FROM PGI.PI_DD
+WHERE ID_PI_DD = :id_pi_dd AND DATPRI = TO_DATE(:run_id, 'YYYYMMDDHH24MISS');
+
+-- H: istorija događaja i fizičke stavke
+SELECT ID_OPERACIJE, ID_USER, ID_KOR, ID_S_KOM, IZVOR, TIP_AKCIJE, NAZIV_POLJA
+FROM PGI.PI_DDD_HIST
+WHERE DATIZV = TO_DATE(:datizv, 'YYYY-MM-DD"T"HH24:MI:SS')
+  AND ID_S_TIPD = :tipd AND ID1 = :id1;
+SELECT ID_OPERACIJE, ID_USER, ID_KOR, ID_S_KOM, IZVOR, TIP_AKCIJE, NAZIV_POLJA
+FROM PGI.PI_DD_HIST WHERE ID_PI_DD = :id_pi_dd;
+```
+
+Za završni POSTCHECK pod PGI i TED prebrojati PI_DDD, PI_DD i PI_DDD_HIST po poluotvorenom intervalu od DATE '2099-07-01' do DATE '2099-08-01', PI_MM_LOCK po PERIOD, PI_DD i PI_DD_HIST po novim ID_PI_DD i obe istorijske tabele po novim ID_OPERACIJE. Svi brojevi moraju biti nula. Primeniti redosled i rollback kriterijume iz odeljka 9. Posle neuspešnog POSTCHECK-a ne ponavljati CLEANUP napamet.
+
+## 12. Kontrolisana simulacija nepoznatog ishoda
+
+Prvo izvršiti izolovane transport testove koji odvojeno modeluju nedostavljen zahtev i prekid tela posle obrade. Za browser proveru koristiti samo odobreni lokalni interceptor sa jednokratnim pravilom za konkretan SAVE ili RELEASE nad testnim fixture-om. U prvoj varijanti interceptor prekida zahtev pre prosleđivanja i potvrđuje nula prosleđivanja. U drugoj prosleđuje samo jednom, sačeka stvarni potvrđeni backend 200 za SAVE ili 204 za RELEASE i prekida predaju odgovora browseru. Čuva samo status i broj prosleđivanja. Ako takav alat nije dostupan, browser varijantu označiti BLOCKED uz rezultat izolovanih testova. Ne izvoziti Network dump i ne prekidati Oracle mrežu ili commit.
+
+Pre i posle uporediti G/I/H/L. Kod prve varijante stanje i istorija ostaju isti. Kod druge postoji tačno jedan commit i odgovarajuća istorija, odnosno nema lock sloga posle release-a, dok UI ispravno prikazuje nepotvrđen ishod. Ukloniti pravilo pre bilo kakvog narednog zahteva i ručno usaglasiti ishod pre nastavka. Bez automatskog retry-a ili replay-a.
