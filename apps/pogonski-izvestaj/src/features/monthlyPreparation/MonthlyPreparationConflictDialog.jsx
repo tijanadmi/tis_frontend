@@ -5,7 +5,10 @@ import { reportDate } from "./preparationDisplay";
 import { findPreparationDraftTarget, preparationLeaveChoices } from "./preparationDraft";
 
 const Window = styled.dialog`
-  & h2 { color: var(--color-red-700); }
+  h3[data-conflict] {
+    color: var(--color-red-700);
+    .dark-mode & { color: #fca5a5; }
+  }
   position: fixed;
   inset: 0;
   margin: auto;
@@ -35,7 +38,7 @@ const Actions = styled.div`
   button:disabled { opacity: .55; cursor: not-allowed; }
 `;
 
-function Dialog({ title, onDismiss, children }) {
+function Dialog({ title, onDismiss, children, conflict = false }) {
   const ref = useRef(null);
   const titleId = useId();
   useEffect(() => {
@@ -49,7 +52,7 @@ function Dialog({ title, onDismiss, children }) {
       event.preventDefault();
       onDismiss();
     }}>
-      <h3 id={titleId}>{title}</h3>
+      <h3 id={titleId} data-conflict={conflict ? "" : undefined}>{title}</h3>
       {children}
     </Window>
   );
@@ -105,7 +108,7 @@ export default function MonthlyPreparationConflictDialog({
   const requiresChangedBatch = unknown && targets.every((target, index) => target?.value === entries[index].original);
 
   return (
-    <Dialog title={unknown ? "Исход чувања није потврђен" : "Подаци су у међувремену измењени"} onDismiss={onDismiss}>
+    <Dialog conflict={!unknown} title={unknown ? "Исход чувања није потврђен" : "Подаци су у међувремену измењени"} onDismiss={onDismiss}>
       {unknown && <>
         <p>Поновно слање истог захтева је блокирано. Поклапање вредности не потврђује исход чувања.</p>
         {resolution.operationId && <p>ID операције: {resolution.operationId}</p>}

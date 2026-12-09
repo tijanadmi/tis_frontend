@@ -63,6 +63,17 @@ test("401 and ambiguous outcomes never replay or attach error bodies", async () 
   }
 });
 
+test("acquire, heartbeat and release never replay an authentication refusal", async () => {
+  for (const [kind, method] of [["acquire", "POST"], ["heartbeat", "PUT"], ["release", "POST"]]) {
+    let calls = 0;
+    await assert.rejects(request(kind, method, async () => {
+      calls++;
+      return json(401, { code: "unauthenticated" });
+    }), { code: "unauthenticated", status: 401, outcomeUnknown: false });
+    assert.equal(calls, 1, kind);
+  }
+});
+
 test("409 conflict exposes only the structured position", async () => {
   const key = { datizv: "2020-03-05T08:12:01", id_s_tipd: 1, id1: "91" };
   await assert.rejects(request("save", "POST", async () => json(409, {

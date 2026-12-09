@@ -161,7 +161,7 @@ function TextEditor({ title, field, value, tipd, changed, editable, onChange }) 
       {limit !== null && <span>{bytes} / {limit} UTF-8 бајтова</span>}
       {invalid && <span role="alert">{field === "tekst"
         ? "Текст мора да садржи важећи, непразан садржај."
-        : "Проверите садржај и дозвољену дужину."}</span>}
+        : `Унесите важећи текст до ${limit} UTF-8 бајтова.`}</span>}
     </Editor>
   );
 }
@@ -173,13 +173,11 @@ export function CorrectionEditor({
   changed,
   tipd,
   lov,
-  editable,
   onChange,
 }) {
   const title = {
     vrstaDogadjaja: "Врста догађаја",
     trajanje: "Трајање",
-    napomena: "Напомена",
   }[field];
 
   const isType = field === "vrstaDogadjaja";
@@ -199,82 +197,69 @@ export function CorrectionEditor({
         {changed && <LocalMark>●</LocalMark>}
       </OriginalValue>
 
-      {editable && (
+      {isType ? (
         <>
-          {isType ? (
-            <>
-              <select
-                aria-label={`Корекција: ${title}`}
-                value={correction ?? ""}
-                disabled={!lov?.isSuccess}
-                onChange={(input) =>
-                  onChange(input.target.value || null)
-                }
+          <select
+            aria-label={`Корекција: ${title}`}
+            value={correction ?? ""}
+            disabled={!lov?.isSuccess}
+            onChange={(input) =>
+              onChange(input.target.value || null)
+            }
+          >
+            <option value="">Без корекције</option>
+
+            {correction != null && !activeOption && (
+              <option value={correction} disabled>
+                Затечена вредност: {correction}
+              </option>
+            )}
+
+            {options.map(({ id, sifra, naziv }) => (
+              <option key={id} value={id}>
+                {sifra} — {naziv}
+              </option>
+            ))}
+          </select>
+
+          {lov?.isLoading && (
+            <span role="status">Учитавање…</span>
+          )}
+
+          {lov?.isError && (
+            <div>
+              <span role="alert">
+                Грешка при учитавању.
+              </span>
+
+              <Button
+                type="button"
+                size="small"
+                variation="secondary"
+                onClick={() => lov.refetch()}
               >
-                <option value="">Без корекције</option>
+                Покушај поново
+              </Button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <input
+            aria-label={`Корекција: трајање (${format})`}
+            aria-invalid={invalid}
+            placeholder={format}
+            value={correction ?? ""}
+            onChange={(input) =>
+              onChange(input.target.value || null)
+            }
+          />
 
-                {correction != null && !activeOption && (
-                  <option value={correction} disabled>
-                    Затечена вредност: {correction}
-                  </option>
-                )}
-
-                {options.map(({ id, sifra, naziv }) => (
-                  <option key={id} value={id}>
-                    {sifra} — {naziv}
-                  </option>
-                ))}
-              </select>
-
-              {lov?.isLoading && (
-                <span role="status">Учитавање…</span>
-              )}
-
-              {lov?.isError && (
-                <div>
-                  <span role="alert">
-                    Грешка при учитавању.
-                  </span>
-
-                  <Button
-                    type="button"
-                    size="small"
-                    variation="secondary"
-                    onClick={() => lov.refetch()}
-                  >
-                    Покушај поново
-                  </Button>
-                </div>
-              )}
-            </>
-          ) : field === "trajanje" ? (
-            <>
-              <input
-                aria-label={`Корекција: трајање (${format})`}
-                aria-invalid={invalid}
-                placeholder={format}
-                value={correction ?? ""}
-                onChange={(input) =>
-                  onChange(input.target.value || null)
-                }
-              />
-
-              {invalid && (
-                <span role="alert">
-                  Унесите трајање у облику {format}.
-                </span>
-              )}
-            </>
-          ) : (
-            <TextEditor
-              title="Корекција: напомена"
-              field={field}
-              value={correction}
-              tipd={tipd}
-              changed={changed}
-              editable
-              onChange={onChange}
-            />
+          {invalid && (
+            <span role="alert">
+              Унесите трајање у облику {format}, до 8 бајтова.
+              {tipd === 3 ? " Сати морају бити од 00 до 23." : " Минути морају бити од 00 до 59."}
+            </span>
           )}
         </>
       )}

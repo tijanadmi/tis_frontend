@@ -43,7 +43,10 @@ const EditButton = styled(Button)`
   &:disabled { opacity: .55; }
 `;
 
-const Warning = styled.strong`color: var(--color-red-700);`;
+const Warning = styled.strong`
+  color: var(--color-red-700);
+  .dark-mode & { color: #fca5a5; }
+`;
 const ChangeCount = styled.strong`color: var(--color-yellow-700);`;
 
 function describe(session) {
@@ -54,7 +57,7 @@ function describe(session) {
   if (session.phase === "editing") return "Измене нису доступне за тренутне податке.";
   if (notices[session.phase]) return notices[session.phase];
   if (session.status?.locked) return session.status.owner?.fullName
-    ? `Режим прегледа · закључао: ${session.status.owner.fullName}`
+    ? <>Режим прегледа · <Warning>закључао: {session.status.owner.fullName}</Warning></>
     : "Режим прегледа · период је закључан";
   if (session.code) return reviewErrors[session.code] ?? "Закључавање није могло да се преузме.";
   if (session.statusError) return "Стање закључавања није доступно.";

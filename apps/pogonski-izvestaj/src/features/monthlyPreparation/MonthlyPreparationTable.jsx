@@ -185,11 +185,11 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
               const { eventType, originalType, duration } = preparationItemValues(item, tipd, commission.sifra);
               const selectedForEdit = canEdit && selected?.event === event && selected?.item === item;
               const correction = item.korekcijePoKomisiji?.[commission.sifra];
-              const editor = (field, value, originalValue, effective) =>
+              const editor = (field, value, originalValue) =>
                 selectedForEdit && canEditPreparationField(commission.sifra, tipd, "item", field)
                   ? <CorrectionEditor field={field} correction={value} original={originalValue}
-                      effective={effective} changed={item.draftFields?.includes(field)} tipd={tipd}
-                      lov={lov} editable onChange={(next) => onEdit(event, item.id_pi_dd, field, next)} />
+                      changed={item.draftFields?.includes(field)} tipd={tipd}
+                      lov={lov} onChange={(next) => onEdit(event, item.id_pi_dd, field, next)} />
                   : null;
               return (
                 <tr key={item.id_pi_dd} {...rowProps(event, item, index === 0)}>
@@ -199,12 +199,12 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
                   <td>{item.id2 ?? ""}</td>
                   <td>{reportDate(event.kljuc.datizv)}</td>
                   <td><Stacked top={eventTime(original.vrepoc, tipd === 3)} bottom={eventTime(original.vrezav, tipd === 3)} /></td>
-                  <td>{editor("trajanje", correction?.trajanje, original.trajanje, duration) ?? (showCommissionDuration
+                  <td>{editor("trajanje", correction?.trajanje, original.trajanje) ?? (showCommissionDuration
                     ? <Stacked top={original.trajanje} bottom={duration ?? "—"} commissionDuration />
                     : (original.trajanje ?? "—"))}</td>
                   <td className="wrap"><Stacked top={original.ob_sif} bottom={original.nazob} /></td>
                   <td className="wrap transformer-side">{original.polje_trafo ?? "—"}</td>
-                  <td className="wrap">{editor("vrstaDogadjaja", correction?.id_s_vrpd, originalType, eventType) ?? <Stacked top={eventType} />}
+                  <td className="wrap">{editor("vrstaDogadjaja", correction?.id_s_vrpd, originalType) ?? <Stacked top={eventType} />}
                     {tipd !== 2 && original.vrem_usl != null && <div>{original.vrem_usl}</div>}</td>
                   {tipd === 2 ? (
                     <td className="wrap"><Stacked top={original.grraz} bottom={original.razlog} /></td>

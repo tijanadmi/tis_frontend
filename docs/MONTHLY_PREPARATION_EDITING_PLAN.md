@@ -84,3 +84,11 @@ Na testiranom frontendu c8a402a prošla su 34 automatska testa i PGI build. Na b
 - F.5 definiše objedinjenu verifikaciju 09.12.2026. prema vodiču MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md. Korekcije još zahtevaju funkcionalnu proveru sa novim namenskim fixture-om, proveru istorije i čisto završno stanje.
 
 91.7.E.3 je odložena do regresije i razrade zaštite draft-a pri prinudnom gubitku autentifikacije. 91.7 ostaje otvorena.
+
+## Nastavak posle 09.12.2026.
+
+DEF-05 je ručno korigovan u 5341a2f. Tri paralelna GET odgovora 401 koristila su jedan refresh i završila sa 200. Dodata je regresija za pojedinačni i paralelni 401, zakašnjeli 401, deljenje refresh-a s preflight-om, otkazivanje jednog GET-a, neuspešnu obnovu i odsustvo replay-a PGI mutacija.
+
+DEF-06 ostaje otvoren. T1 mora imati granicu do 24 sata, uz odluku za tačno 24:00. Maksimum T2 čeka potvrdu. Frontend isPreparationEditValue i backend validPreparationSaveValue trenutno proveravaju format, raspon minuta ili sati i limit od osam bajtova. Pri usvajanju pravila testirati 23:59, 24:00, 24:01 i 25:59 za T1, vrednosti oko buduće granice T2, 00:59/00:60 za T1/T2, 00:23/00:24 i 12345:23/123456:23 za T3, i NULL reset. U ovom ciklusu promenjene su samo poruke, uz ista tehnička pravila.
+
+Za nepoznat SAVE/RELEASE predložen je jednokratni lokalni interceptor iz vodiča. Implementacija čeka odobrenje. 91.7 ostaje otvorena, a E.3 odložena.

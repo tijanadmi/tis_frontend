@@ -558,6 +558,10 @@ export default function MonthlyPreparation() {
     }
   }
 
+  useEffect(() => {
+    if (hasDraft) setSaveNotice((notice) => notice?.result ? null : notice);
+  }, [hasDraft]);
+
   function editValue(event, itemId, field, value) {
     if (!canEdit || actionInFlight.current || !editSession.canEditNow()) return;
     const key = eventKey(event);

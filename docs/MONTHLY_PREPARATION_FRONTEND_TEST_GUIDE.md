@@ -36,7 +36,8 @@ Set-Location $frontend
 $feature = 'apps/pogonski-izvestaj/src/features/monthlyPreparation'
 $services = 'apps/pogonski-izvestaj/src/services'
 
-node --test "$feature/preparationDraft.test.js" `
+node --test "packages/api-client/src/apiFetch.test.js" `
+  "$feature/preparationDraft.test.js" `
   "$feature/preparationEditSession.test.js" `
   "$services/preparationMutationTransport.test.js"
 if ($LASTEXITCODE -ne 0) { throw 'Node testovi nisu prošli.' }
@@ -234,3 +235,17 @@ Za završni POSTCHECK pod PGI i TED prebrojati PI_DDD, PI_DD i PI_DDD_HIST po po
 Prvo izvršiti izolovane transport testove koji odvojeno modeluju nedostavljen zahtev i prekid tela posle obrade. Za browser proveru koristiti samo odobreni lokalni interceptor sa jednokratnim pravilom za konkretan SAVE ili RELEASE nad testnim fixture-om. U prvoj varijanti interceptor prekida zahtev pre prosleđivanja i potvrđuje nula prosleđivanja. U drugoj prosleđuje samo jednom, sačeka stvarni potvrđeni backend 200 za SAVE ili 204 za RELEASE i prekida predaju odgovora browseru. Čuva samo status i broj prosleđivanja. Ako takav alat nije dostupan, browser varijantu označiti BLOCKED uz rezultat izolovanih testova. Ne izvoziti Network dump i ne prekidati Oracle mrežu ili commit.
 
 Pre i posle uporediti G/I/H/L. Kod prve varijante stanje i istorija ostaju isti. Kod druge postoji tačno jedan commit i odgovarajuća istorija, odnosno nema lock sloga posle release-a, dok UI ispravno prikazuje nepotvrđen ishod. Ukloniti pravilo pre bilo kakvog narednog zahteva i ručno usaglasiti ishod pre nastavka. Bez automatskog retry-a ili replay-a.
+
+## 13. Nastavak posle 09.12.2026.
+
+Koristiti postojeći manifest za 2099-07, RUN_ID 20261209094239, sa 6 događaja, 7 fizičkih stavki (1111022–1111028), 9 WEB operacija i 20 istorijskih zapisa. Na kraju prethodnog rada nije bilo aktivnih lock-ova. Potvrditi polazno stanje read-only upitima iz odeljka 11. Odeljci 6 i 9 opisuju zaseban postupak. U ovom nastavku CREATE, CLEANUP i DDL su van obuhvata.
+
+Potvrđene grane su isti lock kroz T1–T4, blokada drugog taba, paralelni ZAM/DV upisi različitih polja iste stavke, nezavisni release, višestruki refresh uz očuvan nacrt, oporavak posle kratkog prekida, istek i eksplicitni reacquire, Forms konflikt pre SAVE-a i zadržavanje izmene uz eksplicitni SAVE. Potvrđeni su ZAM T1–T3 s CLOB-om preko 4000 znakova, DV trajanje/vrsta/napomena/izbor, NULL reset, istorija, Ostani i Odbaci pri promeni tačke/meseca/godine i potvrda čuvanja.
+
+1. P1 01 i 06. Proveriti dvoklik i kontrolisano preklapanje GET-a, heartbeat-a i refresh-a. Tri paralelna GET-a posle DEF-05 već su prošla.
+2. P1 10 i 11. Proveriti nepoznat SAVE/RELEASE po odobrenju lokalnog interceptora. Bez njega browser test označiti BLOCKED.
+3. P2 12–18. Dovršiti VN/DV, komisije sa ograničenim pravima, T4, neproverene grane konflikta, atomarnost i no-op. Primer 25:59 u scenariju 13 opisuje trenutno tehničko ponašanje. Poslovni PASS za T1/T2 čeka DEF-06.
+4. P2 19–23. Proveriti Sačuvaj i nastavi, brze filtere i očuvanje nacrta kroz selekciju, pretragu i paginaciju.
+5. P3 24–29. Proveriti UI u obe teme, uključujući crveni podebljani prikaz vlasnika, crveni naslov konflikta, splitter, širine i konzolu. Posle uspešnog SAVE-a napraviti novi nacrt i potvrditi nestanak prethodne poruke.
+
+Predlog za 10–11 je namenski lokalni browser kontekst sa jednokratnim presretanjem tačnog metoda i PGI SAVE ili RELEASE endpointa prema lokalnom backendu na EMSDB19CTEST. U jednoj varijanti prekid se dešava pre prosleđivanja. U drugoj se zahtev prosleđuje jednom, proveri se 200 ili 204 i prekida dostava odgovora browseru. Beležiti samo metod, putanju, status i broj prosleđivanja. Uporediti G/I/H/L pre i posle, usaglasiti ishod i ukloniti pravilo pre nastavka. Bez prekidanja Oracle-a ili backend procesa.
