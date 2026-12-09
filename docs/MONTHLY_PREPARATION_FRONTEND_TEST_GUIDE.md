@@ -230,11 +230,46 @@ FROM PGI.PI_DD_HIST WHERE ID_PI_DD = :id_pi_dd;
 
 Za završni POSTCHECK pod PGI i TED prebrojati PI_DDD, PI_DD i PI_DDD_HIST po poluotvorenom intervalu od DATE '2099-07-01' do DATE '2099-08-01', PI_MM_LOCK po PERIOD, PI_DD i PI_DD_HIST po novim ID_PI_DD i obe istorijske tabele po novim ID_OPERACIJE. Svi brojevi moraju biti nula. Primeniti redosled i rollback kriterijume iz odeljka 9. Posle neuspešnog POSTCHECK-a ne ponavljati CLEANUP napamet.
 
-## 12. Kontrolisana simulacija nepoznatog ishoda
+## 12. Lokalna simulacija nepoznatog ishoda
 
-Prvo izvršiti izolovane transport testove koji odvojeno modeluju nedostavljen zahtev i prekid tela posle obrade. Za browser proveru koristiti samo odobreni lokalni interceptor sa jednokratnim pravilom za konkretan SAVE ili RELEASE nad testnim fixture-om. U prvoj varijanti interceptor prekida zahtev pre prosleđivanja i potvrđuje nula prosleđivanja. U drugoj prosleđuje samo jednom, sačeka stvarni potvrđeni backend 200 za SAVE ili 204 za RELEASE i prekida predaju odgovora browseru. Čuva samo status i broj prosleđivanja. Ako takav alat nije dostupan, browser varijantu označiti BLOCKED uz rezultat izolovanih testova. Ne izvoziti Network dump i ne prekidati Oracle mrežu ili commit.
+Koristiti Node.js 22 ili noviji i instalirani Chrome ili Edge. Dodatna instalacija npm paketa nije potrebna. Alat je u `tools/preparation-interceptor`, izvan Vite aplikacija. Koristi privremeni browser profil i slučajni lokalni DevTools port. Radi samo sa PGI originom `http://localhost:5102` i backendom `http://localhost:8081`.
 
-Pre i posle uporediti G/I/H/L. Kod prve varijante stanje i istorija ostaju isti. Kod druge postoji tačno jedan commit i odgovarajuća istorija, odnosno nema lock sloga posle release-a, dok UI ispravno prikazuje nepotvrđen ishod. Ukloniti pravilo pre bilo kakvog narednog zahteva i ručno usaglasiti ishod pre nastavka. Bez automatskog retry-a ili replay-a.
+1. Potvrditi šest parametara EMSDB19CTEST i read-only proveriti postojeći fixture iz odeljka 13. G/I/H/L iz odeljka 11 su polazni snapshot. Uključiti i istekle lock slogove i zabeležiti aktuelne UUID-jeve.
+2. Pokrenuti backend, portal i PGI prema odeljku 4. U četvrtom PowerShell prozoru pokrenuti:
+
+```powershell
+Set-Location 'D:\react_workspace\tis_frontend'
+$browser = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
+if (!(Test-Path -LiteralPath $browser)) {
+    $browser = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'
+}
+if (!(Test-Path -LiteralPath $browser)) { throw 'Podesiti putanju do instaliranog Chrome ili Edge browsera.' }
+node tools/preparation-interceptor/run.mjs "$browser"
+```
+
+3. U novootvorenom browseru otvoriti `http://localhost:5100/`, prijaviti se ZAM testnim nalogom i otvoriti PGI za jul 2099. Interceptor startuje isključen. Koristiti samo jedan aktivan PGI tab za mutacije. Za A/B pripremiti stvarnu namensku izmenu. Za C/D bez draft-a izabrati promenu perioda koja zahteva release.
+4. Neposredno pre klika ukucati jedno slovo **A**, **B**, **C** ili **D** i pritisnuti Enter. Izvesti odgovarajuću akciju jednom. Sačuvati samo jedan tehnički JSON rezultat, bez Network dump-a. Polje `interception` treba da bude `off`.
+
+| Izbor | Akcija | PASS kriterijum |
+| --- | --- | --- |
+| A / 10 | SAVE | `intercepted=1`, `forwarded=0`, status null, `interrupted=true`. Nepoznat ishod, nacrt ostaje, bez success toasta ili ponovljenog SAVE-a. G/I/H ostaju isti. |
+| B / 10 | SAVE | `intercepted=1`, `forwarded=1`, status 200, `interrupted=true`. UI prikazuje nepoznat ishod i zadržava nacrt. Nema success toasta, replay-a ili automatske navigacije. G/I/H potvrđuju izmenu i tačno jedan novi UUID za batch. Svež GET sam po sebi ne potvrđuje prethodni SAVE. |
+| C / 11 | Promena perioda | `intercepted=1`, `forwarded=0`, status null, `interrupted=true`. UI ostaje na prethodnom periodu uz nepotvrđeno oslobađanje. L i dalje pokazuje prvobitni lock, osim prirodnog isteka. |
+| D / 11 | Promena perioda | `intercepted=1`, `forwarded=1`, status 204, `interrupted=true`. UI ostaje na prethodnom periodu uz nepotvrđeno oslobađanje. L potvrđuje da je odgovarajući lock uklonjen. |
+
+5. Označiti **FAIL** ako brojači, SQL ili UI odstupe, ako se mutacija ponovi, ili se prikaže uspeh bez odgovora. Ako backend vrati neočekivan status, alat ga dostavlja browseru i beleži `unexpected_backend_result`. Taj pokušaj je **BLOCKED** kao simulacija. Nedostupan browser, neuspešna prijava, neproveren fixture ili prekid CDP sesije takođe znače BLOCKED. Kod nepoznatog rezultata zaustaviti zavisne upise i prvo proveriti G/I/H/L.
+6. Pre oporavka ukucati **OFF**. Sačuvati novi UUID potvrđen u SQL istoriji, za kasniji zasebno odobren CLEANUP. Za SAVE koristiti postojeći ekran za oporavak, sveže čitanje i potvrđen lease. Istovetan batch sa nepoznatim ishodom ne slati opet. Za RELEASE proveriti stanje lock-a i koristiti samo eksplicitno ponavljanje ili drugi postojeći postupak oporavka. Obnoviti preduslove pre narednog slučaja.
+7. Ukucati **EXIT** ili pritisnuti Ctrl+C. Alat zatvara svoj browser i uklanja njegov privremeni profil. OFF dozvoljava da već prosleđeni zahtev završi bez namernog prekida. Zatvaranje alata ne menja stanje baze i ne izvršava release. Ne zatvarati alat dok je ishod aktivne mutacije nepoznat bez naknadne SQL provere.
+
+Samostalni testovi alata bez Oracle-a:
+
+```powershell
+node --test tools/preparation-interceptor/*.test.mjs
+# Dodatni Chromium test nad mock HTTP serverima. Pre pokretanja osloboditi 5102 i 8081.
+$env:PGI_TEST_BROWSER = $browser
+node --test tools/preparation-interceptor/*.test.mjs
+Remove-Item Env:PGI_TEST_BROWSER
+```
 
 ## 13. Nastavak posle 09.12.2026.
 
@@ -243,9 +278,7 @@ Koristiti postojeći manifest za 2099-07, RUN_ID 20261209094239, sa 6 događaja,
 Potvrđene grane su isti lock kroz T1–T4, blokada drugog taba, paralelni ZAM/DV upisi različitih polja iste stavke, nezavisni release, višestruki refresh uz očuvan nacrt, oporavak posle kratkog prekida, istek i eksplicitni reacquire, Forms konflikt pre SAVE-a i zadržavanje izmene uz eksplicitni SAVE. Potvrđeni su ZAM T1–T3 s CLOB-om preko 4000 znakova, DV trajanje/vrsta/napomena/izbor, NULL reset, istorija, Ostani i Odbaci pri promeni tačke/meseca/godine i potvrda čuvanja.
 
 1. P1 01 i 06. Proveriti dvoklik i kontrolisano preklapanje GET-a, heartbeat-a i refresh-a. Tri paralelna GET-a posle DEF-05 već su prošla.
-2. P1 10 i 11. Proveriti nepoznat SAVE/RELEASE po odobrenju lokalnog interceptora. Bez njega browser test označiti BLOCKED.
+2. P1 10 i 11. Proveriti nepoznat SAVE/RELEASE lokalnim interceptorom iz odeljka 12. Bez njega browser test označiti BLOCKED.
 3. P2 12–18. Dovršiti VN/DV, komisije sa ograničenim pravima, T4, neproverene grane konflikta, atomarnost i no-op. Primer 25:59 u scenariju 13 opisuje trenutno tehničko ponašanje. Poslovni PASS za T1/T2 čeka DEF-06.
 4. P2 19–23. Proveriti Sačuvaj i nastavi, brze filtere i očuvanje nacrta kroz selekciju, pretragu i paginaciju.
 5. P3 24–29. Proveriti UI u obe teme, uključujući crveni podebljani prikaz vlasnika, crveni naslov konflikta, splitter, širine i konzolu. Posle uspešnog SAVE-a napraviti novi nacrt i potvrditi nestanak prethodne poruke.
-
-Predlog za 10–11 je namenski lokalni browser kontekst sa jednokratnim presretanjem tačnog metoda i PGI SAVE ili RELEASE endpointa prema lokalnom backendu na EMSDB19CTEST. U jednoj varijanti prekid se dešava pre prosleđivanja. U drugoj se zahtev prosleđuje jednom, proveri se 200 ili 204 i prekida dostava odgovora browseru. Beležiti samo metod, putanju, status i broj prosleđivanja. Uporediti G/I/H/L pre i posle, usaglasiti ishod i ukloniti pravilo pre nastavka. Bez prekidanja Oracle-a ili backend procesa.
