@@ -36,7 +36,7 @@ const reviewErrors = {
 };
 
 const EditButton = styled(Button)`
-  &[data-action="start"]:enabled { background: #6d28d9; color: white; }
+  &[data-action="start"]:enabled { background: #2563eb; color: white; }
   &[data-action="save"]:enabled { background: #166534; color: white; font-weight: 700; }
   &[data-action="finish"] { border: 1px solid var(--color-red-700); }
   &[data-action="discard"] { border: 1px solid var(--color-yellow-700); }

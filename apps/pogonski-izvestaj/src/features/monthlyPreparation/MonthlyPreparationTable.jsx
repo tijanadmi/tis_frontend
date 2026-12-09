@@ -38,11 +38,20 @@ const Table = styled.table`
   }
 
   td { white-space: nowrap; }
+  td:first-child select {
+    width: 7rem;
+    min-width: 7rem;
+    box-sizing: border-box;
+    font: inherit;
+    color: var(--color-grey-800);
+    background: var(--color-grey-0);
+  }
   &[data-text-preview] {
     table-layout: fixed;
     min-width: 50rem;
 
-    th:nth-child(1), th:nth-child(2), th:nth-child(3) { width: 5rem; }
+    th:nth-child(1) { width: 8.5rem; }
+    th:nth-child(2), th:nth-child(3) { width: 5rem; }
     th:nth-child(5) { width: 26%; }
   }
   th.report-date { width: 120px; }
@@ -95,15 +104,21 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
     const editable = canEdit && selected?.event === event && selected?.item === item &&
       canEditPreparationField(commission.sifra, tipd, "event", "izborKomisije");
     return <td title={describePreparationChoice(value)}>
-      {editable ? <select aria-label="Избор активне комисије" value={value ?? ""}
-        onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-        onChange={(e) => onEdit(event, null, "izborKomisije", e.target.value || null)}>
-        <option value="">Празно</option>
-        <option value="0">0</option>
-        <option value="1">1</option>
-        {value != null && value !== "0" && value !== "1" &&
-          <option value={value} disabled>Затечена вредност</option>}
-      </select> : (value === " " ? "" : value ?? "")}
+      {editable ? (
+  <select
+    aria-label="Избор активне комисије"
+    value={value === "0" || value === "1" ? value : ""}
+    onClick={(e) => e.stopPropagation()}
+    onKeyDown={(e) => e.stopPropagation()}
+    onChange={(e) =>
+      onEdit(event, null, "izborKomisije", e.target.value || null)
+    }
+  >
+    <option value="">Празно</option>
+    <option value="0">0</option>
+    <option value="1">1</option>
+  </select>
+) : (value === " " ? "" : value ?? "")}
       {event.draftFields?.includes("izborKomisije") && <span aria-label="Локална измена"> ●</span>}
     </td>;
   }

@@ -18,6 +18,7 @@ export function ensureFreshAccess() {
 }
 
 export async function apiFetch(url, options = {}) {
+  const generation = refreshGeneration;
   const response = await fetch(url, {
     ...options,
     credentials: "include",

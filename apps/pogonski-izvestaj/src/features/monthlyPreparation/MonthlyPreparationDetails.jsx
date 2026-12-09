@@ -84,13 +84,39 @@ const Editor = styled.div`
   [aria-invalid="true"] { border-color: var(--color-red-700); }
 `;
 
-const CorrectionSummary = styled.dl`
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: .15rem .6rem;
+const CompactCorrection = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  min-width: 12rem;
+  padding: .35rem;
+  border: 1px solid var(--color-grey-200);
+  border-radius: var(--border-radius-sm);
+  background: var(--color-grey-0);
+  color: var(--color-grey-800);
 
-  dt { font-weight: 600; }
-  dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+  select, input {
+    width: 100%;
+    min-width: 0;
+    padding: .35rem .5rem;
+    color: var(--color-grey-800);
+    background: var(--color-grey-0);
+    border: 1px solid var(--color-grey-300);
+    border-radius: var(--border-radius-sm);
+    font: inherit;
+  }
+
+  [aria-invalid="true"] {
+    border-color: var(--color-red-700);
+  }
+`;
+
+const OriginalValue = styled.div`
+  font-size: 1.15rem;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: normal;
+  color: var(--color-grey-600);
 `;
 
 const LocalMark = styled.span`
@@ -140,90 +166,231 @@ function TextEditor({ title, field, value, tipd, changed, editable, onChange }) 
   );
 }
 
-export function CorrectionEditor({ field, correction, original, effective, changed, tipd, lov, editable, onChange }) {
-  const title = { vrstaDogadjaja: "Врста догађаја", trajanje: "Трајање", napomena: "Напомена" }[field];
+export function CorrectionEditor({
+  field,
+  correction,
+  original,
+  changed,
+  tipd,
+  lov,
+  editable,
+  onChange,
+}) {
+  const title = {
+    vrstaDogadjaja: "Врста догађаја",
+    trajanje: "Трајање",
+    napomena: "Напомена",
+  }[field];
+
   const isType = field === "vrstaDogadjaja";
   const format = tipd === 3 ? "DD:HH" : "HH:MM";
   const options = lov?.data?.vrste ?? [];
   const activeOption = options.find(({ id }) => id === correction);
-  const correctionLabel = isType ? activeOption?.naziv ?? correction : correction;
-  const invalid = changed && !isPreparationEditValue(field, correction, tipd);
+  const invalid = changed &&
+    !isPreparationEditValue(field, correction, tipd);
 
   return (
-    <Panel onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-      <h3>{title}{changed && <LocalMark>Измењено</LocalMark>}</h3>
-      <CorrectionSummary>
-        <dt>Изворна вредност</dt><dd>{original ?? "—"}</dd>
-        <dt>Корекција</dt><dd>{correctionLabel ?? "—"}</dd>
-        <dt>Ефективна вредност</dt><dd>{effective ?? "—"}</dd>
-      </CorrectionSummary>
-      {editable && <Editor>
-        {isType ? (
-          <>
-            <select aria-label={`Корекција: ${title}`} value={correction ?? ""}
-              disabled={!lov?.isSuccess} onChange={(input) => onChange(input.target.value || null)}>
-              <option value="">Без корекције</option>
-              {correction != null && !activeOption && <option value={correction} disabled>
-                Затечена вредност: {correction}
-              </option>}
-              {options.map(({ id, sifra, naziv }) => <option key={id} value={id}>{sifra} — {naziv}</option>)}
-            </select>
-            {lov?.isLoading && <span role="status">Учитавање врста догађаја…</span>}
-            {lov?.isError && <div>
-              <span role="alert">Врсте догађаја нису могле да се учитају. </span>
-              <Button type="button" size="small" variation="secondary" onClick={() => lov.refetch()}>Покушај поново</Button>
-            </div>}
-          </>
-        ) : field === "trajanje" ? (
-          <>
-            <input aria-label={`Корекција: трајање (${format})`} aria-invalid={invalid} placeholder={format}
-              value={correction ?? ""} onChange={(input) => onChange(input.target.value || null)} />
-            {invalid && <span role="alert">Унесите трајање у облику {format}.</span>}
-          </>
-        ) : <TextEditor title="Корекција: напомена" field={field} value={correction}
-          tipd={tipd} changed={changed} editable onChange={onChange} />}
-        <div>
-          <Button type="button" size="small" variation="secondary" disabled={correction == null}
-            onClick={() => onChange(null)}>Врати изворну вредност</Button>
-        </div>
-      </Editor>}
-    </Panel>
+    <CompactCorrection
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      <OriginalValue>
+        Изворна: {original ?? "—"}
+        {changed && <LocalMark>●</LocalMark>}
+      </OriginalValue>
+
+      {editable && (
+        <>
+          {isType ? (
+            <>
+              <select
+                aria-label={`Корекција: ${title}`}
+                value={correction ?? ""}
+                disabled={!lov?.isSuccess}
+                onChange={(input) =>
+                  onChange(input.target.value || null)
+                }
+              >
+                <option value="">Без корекције</option>
+
+                {correction != null && !activeOption && (
+                  <option value={correction} disabled>
+                    Затечена вредност: {correction}
+                  </option>
+                )}
+
+                {options.map(({ id, sifra, naziv }) => (
+                  <option key={id} value={id}>
+                    {sifra} — {naziv}
+                  </option>
+                ))}
+              </select>
+
+              {lov?.isLoading && (
+                <span role="status">Учитавање…</span>
+              )}
+
+              {lov?.isError && (
+                <div>
+                  <span role="alert">
+                    Грешка при учитавању.
+                  </span>
+
+                  <Button
+                    type="button"
+                    size="small"
+                    variation="secondary"
+                    onClick={() => lov.refetch()}
+                  >
+                    Покушај поново
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : field === "trajanje" ? (
+            <>
+              <input
+                aria-label={`Корекција: трајање (${format})`}
+                aria-invalid={invalid}
+                placeholder={format}
+                value={correction ?? ""}
+                onChange={(input) =>
+                  onChange(input.target.value || null)
+                }
+              />
+
+              {invalid && (
+                <span role="alert">
+                  Унесите трајање у облику {format}.
+                </span>
+              )}
+            </>
+          ) : (
+            <TextEditor
+              title="Корекција: напомена"
+              field={field}
+              value={correction}
+              tipd={tipd}
+              changed={changed}
+              editable
+              onChange={onChange}
+            />
+          )}
+        </>
+      )}
+    </CompactCorrection>
   );
 }
 
-export default function MonthlyPreparationDetails({ selected, commission, tipd, canEdit, onEdit }) {
+export default function MonthlyPreparationDetails({
+  selected,
+  commission,
+  tipd,
+  canEdit,
+  onEdit,
+}) {
   if (!selected) return null;
+
   const { event, item } = selected;
   const code = commission.sifra;
   const note = item?.korekcijePoKomisiji?.[code]?.napomena;
-  const editable = (scope, field) => canEdit && canEditPreparationField(code, tipd, scope, field);
-  const edited = (target, field) => Boolean(target?.draftFields?.includes(field));
+
+  const editable = (scope, field) =>
+    canEdit &&
+    canEditPreparationField(code, tipd, scope, field);
+
+  const edited = (target, field) =>
+    Boolean(target?.draftFields?.includes(field));
+
   const fieldProps = (target, itemId, field, value) => ({
-    field, value, tipd, changed: edited(target, field),
-    editable: editable(itemId === null ? "event" : "item", field),
-    onChange: (next) => onEdit(event, itemId, field, next),
+    field,
+    value,
+    tipd,
+    changed: edited(target, field),
+    editable: editable(
+      itemId === null ? "event" : "item",
+      field
+    ),
+    onChange: (next) =>
+      onEdit(event, itemId, field, next),
   });
 
   return (
-    <Details tabIndex={0} aria-label="Детаљи означеног догађаја">
-      {item && <Panel>
-        <h3>ПОДАЦИ О СТАВЦИ · {item.id_pi_dd}</h3>
-        <h4>Опис ставке</h4>
-        <TextEditor title="Опис ставке" {...fieldProps(item, item.id_pi_dd, "opis", item.opis)} />
-        {["2", "3", "4"].includes(code) && <>
-          <h4>Напомена ({preparationCommissionNames[Number(code) - 1]})</h4>
-          <TextEditor title="Напомена" {...fieldProps(item, item.id_pi_dd, "napomena", note)} />
-        </>}
-        {editable("item", "opis") && <Text>Измену у пољу ОПИС уради и у пољу ТЕКСТ</Text>}
-      </Panel>}
+    <Details
+      tabIndex={0}
+      aria-label="Детаљи означеног догађаја"
+    >
+      {item && (
+        <>
+          <Panel>
+            <h3>Опис</h3>
+
+            <TextEditor
+              title="Опис"
+              {...fieldProps(
+                item,
+                item.id_pi_dd,
+                "opis",
+                item.opis
+              )}
+            />
+
+            {editable("item", "opis") && (
+              <Text>
+                Измену у пољу ОПИС уради и у пољу ТЕКСТ
+              </Text>
+            )}
+          </Panel>
+
+          {["2", "3", "4"].includes(code) && (
+            <Panel>
+              <h3>
+                Напомена (
+                {preparationCommissionNames[Number(code) - 1]})
+              </h3>
+
+              <TextEditor
+                title="Напомена"
+                {...fieldProps(
+                  item,
+                  item.id_pi_dd,
+                  "napomena",
+                  note
+                )}
+              />
+            </Panel>
+          )}
+        </>
+      )}
+
+      {tipd === 4 && (
+        <Panel>
+          <h3>Опис</h3>
+
+          <TextEditor
+            title="Опис"
+            {...fieldProps(
+              event,
+              null,
+              "opisT4",
+              event.opist4
+            )}
+          />
+        </Panel>
+      )}
+
       <Panel>
-        <h3>ПОДАЦИ О ДОГАЂАЈУ · {event.kljuc.id1}</h3>
-        {tipd === 4 && <>
-          <h4>Опис</h4>
-          <TextEditor title="Опис" {...fieldProps(event, null, "opisT4", event.opist4)} />
-        </>}
-        <h4>Текст догађаја</h4>
-        <TextEditor title="Текст догађаја" {...fieldProps(event, null, "tekst", event.tekst)} />
+        <h3>Текст</h3>
+
+        <TextEditor
+          title="Текст"
+          {...fieldProps(
+            event,
+            null,
+            "tekst",
+            event.tekst
+          )}
+        />
       </Panel>
     </Details>
   );
