@@ -75,10 +75,16 @@ export function isPreparationEditValue(field, value, tipd) {
       return value === null || preparationUTF8Size(value) <= 255;
     case "vrstaDogadjaja":
       return value === null || isPreparationDecimalID(value, 38);
-    case "trajanje":
+    case "trajanje": {
       if (![1, 2, 3].includes(tipd)) return false;
-      return value === null || (value.length <= 8 && /^[0-9]+:[0-9]{2}(?![\s\S])/.test(value) &&
-        Number(value.slice(-2)) <= (tipd === 3 ? 23 : 59));
+      if (value === null) return true;
+      if (tipd === 1 && value.length !== 5) return false;
+      if (value.length > 8 || !/^[0-9]+:[0-9]{2}(?![\s\S])/.test(value)) return false;
+      const [first, last] = value.split(":").map(Number);
+      if (tipd === 3) return last <= 23;
+      if (last > 59) return false;
+      return tipd === 2 || first < 24 || (first === 24 && last === 0);
+    }
     default:
       return false;
   }

@@ -7,6 +7,7 @@ import { findPreparationDraftTarget, preparationLeaveChoices } from "./preparati
 const Window = styled.dialog`
   h3[data-conflict] {
     color: var(--color-red-700);
+    font-weight: 700;
     .dark-mode & { color: #fca5a5; }
   }
   position: fixed;
@@ -108,7 +109,7 @@ export default function MonthlyPreparationConflictDialog({
   const requiresChangedBatch = unknown && targets.every((target, index) => target?.value === entries[index].original);
 
   return (
-    <Dialog conflict={!unknown} title={unknown ? "Исход чувања није потврђен" : "Подаци су у међувремену измењени"} onDismiss={onDismiss}>
+    <Dialog conflict title={unknown ? "Исход чувања није потврђен" : "Подаци су у међувремену измењени"} onDismiss={onDismiss}>
       {unknown && <>
         <p>Поновно слање истог захтева је блокирано. Поклапање вредности не потврђује исход чувања.</p>
         {resolution.operationId && <p>ID операције: {resolution.operationId}</p>}

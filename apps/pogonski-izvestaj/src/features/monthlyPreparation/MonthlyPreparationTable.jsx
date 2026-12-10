@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { preparationFieldFocus } from "./preparationEditorStyles";
 import { CorrectionEditor } from "./MonthlyPreparationDetails";
 import { canEditPreparationField } from "./preparationEditRules";
 import { describePreparationChoice, preparationCommissionNames, eventTime, preparationItemValues, reportDate } from "./preparationDisplay";
@@ -8,10 +9,11 @@ const ScrollArea = styled.div`
   flex: 1 1 0;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   border: 1px solid var(--color-grey-200);
   border-radius: var(--border-radius-sm);
   background: var(--color-grey-0);
-
+  :root:not(.dark-mode) & { border-color: #cbd5e1; }
 `;
 
 const Table = styled.table`
@@ -42,6 +44,9 @@ const Table = styled.table`
     width: 7rem;
     min-width: 7rem;
     box-sizing: border-box;
+    border: 1px solid var(--color-grey-300);
+    border-radius: 20px;
+    ${preparationFieldFocus}
     font: inherit;
     color: var(--color-grey-800);
     background: var(--color-grey-0);
@@ -75,6 +80,15 @@ const Table = styled.table`
     color: #1f2937;
   }
   tbody tr[aria-current="true"] td span { color: inherit; }
+
+  :root:not(.dark-mode) & {
+    th { background: #e2e8f0; box-shadow: inset 0 -1px #cbd5e1; }
+    tbody tr { background: #f3f4f6; }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    tbody tr:hover { background: #eff6ff; }
+    tbody tr[aria-current="true"], tbody tr[aria-current="true"]:hover { background: #dbeafe; }
+    tr[data-group-start]:not(:first-child) > td { border-top-color: #cbd5e1; }
+  }
 `;
 
 const Stack = styled.span`

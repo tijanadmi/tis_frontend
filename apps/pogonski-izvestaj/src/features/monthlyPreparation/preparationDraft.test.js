@@ -27,6 +27,18 @@ import {
 
 import { preparationItemValues } from "./preparationDisplay.js";
 
+test("duration corrections use the limits for each report point", () => {
+  const cases = [
+    [1, ["00:00", "01:30", "23:59", "24:00", null], ["1:30", "024:00", "00001:30", "01:3", "24:01", "25:59", "10:60"]],
+    [2, ["24:01", "29:57", "99:59", "120:15", "99999:59", null], ["10:60", "100000:00"]],
+    [3, ["00:23", "35:12", "99999:23", null], ["00:24", "123456:12"]],
+  ];
+  for (const [point, valid, invalid] of cases) {
+    for (const value of valid) assert.equal(isPreparationEditValue("trajanje", value, point), true, `T${point}: ${value}`);
+    for (const value of invalid) assert.equal(isPreparationEditValue("trajanje", value, point), false, `T${point}: ${value}`);
+  }
+});
+
 test("reacquire compares only raw originals and treats a missing physical target as a conflict", () => {
   const draft = setPreparationDraftValue(createPreparationDraft({
     year: 2020, month: 2, tipd: 1, commission: "2",

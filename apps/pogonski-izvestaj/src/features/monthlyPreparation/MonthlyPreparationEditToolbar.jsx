@@ -45,6 +45,7 @@ const EditButton = styled(Button)`
 
 const Warning = styled.strong`
   color: var(--color-red-700);
+  font-weight: 700;
   .dark-mode & { color: #fca5a5; }
 `;
 const ChangeCount = styled.strong`color: var(--color-yellow-700);`;
@@ -74,7 +75,7 @@ export default function MonthlyPreparationEditToolbar({
     <Bar role="group" aria-label="Измене месечне припреме">
       <span role="status">
         {commission && <>Активна комисија: <strong>{commission.naziv}</strong> · </>}
-        {session.canEdit || session.phase === "lost" ? <Warning>{describe(session)}</Warning> : describe(session)}
+        {session.canEdit || session.phase === "lost" || session.phase === "release_unconfirmed" ? <Warning>{describe(session)}</Warning> : describe(session)}
         {session.phase !== "review" && session.status?.locked && session.status.owner?.fullName &&
           <> · <Warning>Власник закључавања: {session.status.owner.fullName}</Warning></>}
       </span>

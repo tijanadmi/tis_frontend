@@ -177,7 +177,7 @@ Za svaki red evidentirati ID, komisiju, SHA, vreme, stvarni HTTP/UI rezultat i i
 | 10 | P1 ZAM | Pokrenuti kontrolisanu simulaciju nepoznatog ishoda iz odeljka 12. | Nepoznat ishod, bez toasta, replay-a ili prelaska na drugi period. Proveriti G/I/H prema tome da li je server primio zahtev. |
 | 11 | P1 ZAM | Sa čistim draft-om simulirati gubitak odgovora na release kroz isti kontrolisani pristup. | Prikaz nepotvrđenog oslobađanja, stari period. L potvrđuje stvarno stanje. Nastaviti tek nakon eksplicitne potvrde release-a i SQL provere. |
 | 12 | P2 ZAM | T1 izmeniti izbor grupe sa dve stavke, OPIS i vrstu preko LOV, zasebno TEKST i napomenu. T2/T3 ponoviti dozvoljene izmene. | Izbor odmah na svim redovima grupe, izvorna vrsta ostaje. SAVE 200. G/I/H potvrđuju samo dozvoljena polja i jedan UUID po batch-u. |
-| 13 | P2 VN/DV | U T1/T2 upisati 25:59, u T3 02:23. Probati 10:60, odnosno 02:24, i vrednost dužu od osam bajtova. | Validni SAVE 200. Nevalidno blokirano u formi, bez POST-a/H. I: TRAJ_VNO ili TRAJ_DV. |
+| 13 | P2 VN/DV | U T1 upisati 24:00, u T2 29:57, u T3 02:23. Probati T1 24:01, T2 10:60, T3 02:24 i vrednost dužu od osam bajtova. | Validni SAVE 200. Nevalidno blokirano u formi, bez POST-a/H. I: TRAJ_VNO ili TRAJ_DV. |
 | 14 | P2 VN/DV | Izabrati LOV, proveriti šifru i naziv, resetovati vrstu i trajanje. U drugoj komisiji pokušati izmenu tuđeg polja. | LOV GET 200 po tački, reset na NULL, efektivna izvorna vrednost. Tuđi editori odsutni, I/H samo sopstvene kolone. |
 | 15 | P2 komisija sa pravom samo izbora | Preuzeti slobodan lock te komisije i promeniti samo svoj izbor za grupu sa više stavki. | Jedina dostupna izmena je sopstveni KOM. SAVE 200, G/H samo jedna grupna promena. |
 | 16 | P2 ZAM | T4 promeniti izbor, TEKST i OPIST4. | Nema editora fizičke stavke. SAVE 200, G/H samo PI_DDD i PI_DDD_HIST, bez PI_DD izmena. |
@@ -279,6 +279,19 @@ Potvrđene grane su isti lock kroz T1–T4, blokada drugog taba, paralelni ZAM/D
 
 1. P1 01 i 06. Proveriti dvoklik i kontrolisano preklapanje GET-a, heartbeat-a i refresh-a. Tri paralelna GET-a posle DEF-05 već su prošla.
 2. P1 10 i 11. Proveriti nepoznat SAVE/RELEASE lokalnim interceptorom iz odeljka 12. Bez njega browser test označiti BLOCKED.
-3. P2 12–18. Dovršiti VN/DV, komisije sa ograničenim pravima, T4, neproverene grane konflikta, atomarnost i no-op. Primer 25:59 u scenariju 13 opisuje trenutno tehničko ponašanje. Poslovni PASS za T1/T2 čeka DEF-06.
+3. P2 12–18. Dovršiti VN/DV, komisije sa ograničenim pravima, T4, neproverene grane konflikta, atomarnost i no-op. Za aktuelne poslovne granice T1/T2 primeniti DEF-06 iz odeljka 14.
 4. P2 19–23. Proveriti Sačuvaj i nastavi, brze filtere i očuvanje nacrta kroz selekciju, pretragu i paginaciju.
 5. P3 24–29. Proveriti UI u obe teme, uključujući crveni podebljani prikaz vlasnika, crveni naslov konflikta, splitter, širine i konzolu. Posle uspešnog SAVE-a napraviti novi nacrt i potvrditi nestanak prethodne poruke.
+
+## 14. Rezultati 10.12.2026. i nastavak 11.12.2026.
+
+Na poslovnom računaru zabeleženi su frontend regresija 43/43 PASS, interceptor 8/8 PASS uključujući Chromium integraciju, production build 5/5 PASS, backend testovi bez Oracle opt-in-a, build i vet PASS i UI lista 6/6 PASS.
+
+A–D su prošli SQL provere sa stvarnom aplikacijom i Oracle testnom bazom. A nije upisao podatke ni istoriju. B je upisao tačno jednom, bez dupliranja nakon oporavka. C je zadržao lock do eksplicitnog ponovnog RELEASE-a. D je obrisao lock, a ponovljeni RELEASE je prošao bez neželjenih posledica. Ovi rezultati važe za proverene grane. Pre nastavka read-only proveriti inventar i istoriju postojećeg fixture-a. CLEANUP ostaje van obuhvata.
+
+Za 11.12.2026:
+
+1. P1. Ponoviti automatizovanu regresiju i provere build-a. Proveriti da su poruka nepotvrđenog RELEASE-a i naslov nepotvrđenog SAVE-a crveni, podebljani i čitljivi u obe teme. Za ručnu reprodukciju koristiti postojeći interceptor po odeljku 12 i evidentirati eventualne nove operacije. Pokriće A–D od prethodnog dana ostaje evidentirano.
+2. P2. Na namenskom fixture-u proveriti T1 00:00, 01:30, 23:59 i 24:00, kao i blokadu 1:30, 024:00, 00001:30, 01:3, 24:01, 25:59 i 10:60. Proveriti T2 24:01, 29:57, 99:59, 120:15 i 99999:59, uz blokadu 10:60 i 100000:00. Proveriti T3 00:23, 35:12 i 99999:23, uz blokadu 00:24 i 123456:12. Proveriti NULL reset, očuvanje originala i da UI odbijanje ne šalje SAVE. Kod potvrđenog SAVE-a u istoriji evidentirati samo korekciju odgovarajuće komisije.
+3. P3. U obe teme proveriti zaobljenje (20 px izbori i trajanje, 10 px tekstualna polja) i focus indikator uz tastaturu. Validno fokusirano polje ima plavu ivicu i plavi okvir. Nevalidno polje zadržava crvenu ivicu pre i posle fokusa i dobija crveni okvir pri fokusu. Proveriti poruku greške, aria-invalid i istu geometriju u sva četiri stanja. U svetloj temi proveriti zebru, grupne ivice, aktivni red, odvojene donje panele i markere izmena.
+4. P3. UI-13 proveriti na istoj selekciji pre i posle klika, otvaranja/zatvaranja liste i Tab/Shift+Tab fokusa. Ponoviti sa kraćim i dužim tekstom, pri suženom prozoru i pomerenom splitteru, sa scroll pozicijom na sredini i na ivici vidljivosti. Uporediti širine kolona, visinu reda i kontrola, poziciju splittera i scrollTop/scrollLeft u tabeli i detaljima. Fokus sme da dovede skriveno polje u vidljivo područje. Nepotrebno pomeranje pri fokusu već vidljivog polja je FAIL. Ako se prethodno pomeranje u istim uslovima ne može reprodukovati, zabeležiti tačne uslove i proverene geometrijske vrednosti.

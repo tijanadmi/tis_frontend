@@ -92,3 +92,11 @@ DEF-05 je ručno korigovan u 5341a2f. Tri paralelna GET odgovora 401 koristila s
 DEF-06 ostaje otvoren. T1 mora imati granicu do 24 sata, uz odluku za tačno 24:00. Maksimum T2 čeka potvrdu. Frontend isPreparationEditValue i backend validPreparationSaveValue trenutno proveravaju format, raspon minuta ili sati i limit od osam bajtova. Pri usvajanju pravila testirati 23:59, 24:00, 24:01 i 25:59 za T1, vrednosti oko buduće granice T2, 00:59/00:60 za T1/T2, 00:23/00:24 i 12345:23/123456:23 za T3, i NULL reset. U ovom ciklusu promenjene su samo poruke, uz ista tehnička pravila.
 
 Za nepoznat SAVE/RELEASE predložen je jednokratni lokalni interceptor iz vodiča. Implementacija čeka odobrenje. 91.7 ostaje otvorena, a E.3 odložena.
+
+## DEF-06 i UI-07–13, 10.12.2026.
+
+Usvojena validacija novih korekcija je T1 HH:MM sa tačno dve ASCII cifre po segmentu, do 24:00 uključivo, T2 HH:MM sa minutima 00–59 bez dodatne granice sati i T3 DD:HH sa satima 00–23 bez dodatne granice dana. Tehnički limit je osam bajtova. T2 29:57 je potvrđen na istorijskim podacima. NULL i dalje poništava korekciju. Sirovi originali i istorijski redovi ostaju dostupni.
+
+UI promene su lokalne za mesečnu pripremu. Nepotvrđeni SAVE i RELEASE imaju crvenu podebljanu poruku u obe teme. Polja imaju konstantnu debljinu ivice i plavi ili crveni focus box-shadow prema validnosti polja. Rezervisan je prostor za skrol u unutrašnjim panelima, a kompaktni editor ima ograničen uticaj na računanje širine kolone. Uspeh stabilizacije na poslovnoj reprodukciji UI-13 ostaje za proveru 11.12.2026.
+
+Funkcionalni rezultati A–D i spisak nastavka su u vodiču. Lease, heartbeat i status E.3 ostaju isti.

@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { preparationFieldFocus } from "./preparationEditorStyles";
 import { describePreparationChoice, preparationCommissionNames } from "./preparationDisplay";
 
 import Button from "@tis/ui/Button";
@@ -44,17 +45,20 @@ const Details = styled.section`
   display: grid;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   align-content: start;
+  :root:not(.dark-mode) & { background: #e5e7eb; }
   gap: .35rem;
 `;
 
 const Panel = styled.div`
   padding: 5px;
   border: 1px solid var(--color-grey-200);
-  border-radius: var(--border-radius-sm);
+  border-radius: 6px;
   background: var(--color-grey-0);
   font-size: 1.25rem;
 
+  :root:not(.dark-mode) & { background: #f3f4f6; border-color: #cbd5e1; }
   h3 { font-size: 1.2rem; line-height: 1.15; }
 `;
 
@@ -70,18 +74,18 @@ const Editor = styled.div`
   gap: .25rem;
   margin-top: .3rem;
 
-  select, input, textarea {
+  textarea {
     width: 100%;
     padding: .35rem .5rem;
     color: var(--color-grey-800);
     background: var(--color-grey-0);
-    border: 1px solid var(--color-grey-300);
-    border-radius: var(--border-radius-sm);
+    border: 1px solid var(--preparation-field-border, var(--color-grey-300));
+    border-radius: 10px;
+    resize: vertical;
     font: inherit;
+    ${preparationFieldFocus}
   }
-
-  textarea { resize: vertical; }
-  [aria-invalid="true"] { border-color: var(--color-red-700); }
+  :root:not(.dark-mode) & textarea { background: #fafafa; --preparation-field-border: #cbd5e1; }
 `;
 
 const CompactCorrection = styled.div`
@@ -89,6 +93,8 @@ const CompactCorrection = styled.div`
   flex-direction: column;
   gap: .3rem;
   min-width: 12rem;
+  /* Native option labels must not change the table's intrinsic column width. */
+  contain: inline-size;
   padding: .35rem;
   border: 1px solid var(--color-grey-200);
   border-radius: var(--border-radius-sm);
@@ -102,13 +108,11 @@ const CompactCorrection = styled.div`
     color: var(--color-grey-800);
     background: var(--color-grey-0);
     border: 1px solid var(--color-grey-300);
-    border-radius: var(--border-radius-sm);
+    border-radius: 20px;
     font: inherit;
+    ${preparationFieldFocus}
   }
 
-  [aria-invalid="true"] {
-    border-color: var(--color-red-700);
-  }
 `;
 
 const OriginalValue = styled.div`
@@ -258,7 +262,9 @@ export function CorrectionEditor({
           {invalid && (
             <span role="alert">
               Унесите трајање у облику {format}, до 8 бајтова.
-              {tipd === 3 ? " Сати морају бити од 00 до 23." : " Минути морају бити од 00 до 59."}
+              {tipd === 1
+                ? " Унесите две цифре за сате и две за минуте. Дозвољено је од 00:00 до 24:00."
+                : tipd === 3 ? " Сати морају бити од 00 до 23." : " Минути морају бити од 00 до 59."}
             </span>
           )}
         </>
