@@ -3,17 +3,32 @@ import Button from "@tis/ui/Button";
 
 const Bar = styled.div`
   flex-shrink: 0;
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+  color: var(--color-grey-800);
+  font-size: 1.25rem;
+`;
+
+const Actions = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .35rem .75rem;
-  color: var(--color-grey-800);
-  font-size: 1.25rem;
 
   button:disabled {
     opacity: .55;
     cursor: not-allowed;
   }
+`;
+
+const Status = styled.div`
+  display: flex;
+  gap: .35rem .75rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 `;
 
 const notices = {
@@ -36,8 +51,15 @@ const reviewErrors = {
 };
 
 const EditButton = styled(Button)`
+  &[data-action="save"] {
+    display: inline-grid;
+    font-weight: 700;
+    > span { grid-area: 1 / 1; }
+    > [aria-hidden="true"] { visibility: hidden; }
+  }
+  &[hidden] { display: inline-flex; visibility: hidden; }
   &[data-action="start"]:enabled { background: #2563eb; color: white; }
-  &[data-action="save"]:enabled { background: #166534; color: white; font-weight: 700; }
+  &[data-action="save"]:enabled { background: #166534; color: white; }
   &[data-action="finish"] { border: 1px solid var(--color-red-700); }
   &[data-action="discard"] { border: 1px solid var(--color-yellow-700); }
   &:disabled { opacity: .55; }
@@ -49,6 +71,14 @@ const Warning = styled.strong`
   .dark-mode & { color: #fca5a5; }
 `;
 const ChangeCount = styled.strong`color: var(--color-yellow-700);`;
+const DraftValidation = styled.div`
+  display: inline-grid;
+  min-width: 0;
+  > span { grid-area: 1 / 1; color: var(--color-red-700); }
+  .dark-mode & > span { color: #fca5a5; }
+  > [aria-hidden="true"] { visibility: hidden; }
+`;
+const invalidDraftMessage = "Исправите неважеће вредности пре чувања.";
 
 function describe(session) {
   if (session.canEdit) return "Режим измена – закључано";
@@ -66,33 +96,41 @@ function describe(session) {
 }
 
 export default function MonthlyPreparationEditToolbar({
-  session, commission, dirtyCount, onDiscard, canSave, saving, onSave, onFinish, resolution, onRecovery, onRecoverLease,
+  session, commission, dirtyCount, draftError, onDiscard, canSave, saving, onSave, onFinish, resolution, onRecovery, onRecoverLease,
 }) {
   const canRecheck = session.phase === "review" || session.phase === "uncertain" ||
     session.phase === "acquire_unknown" || session.code === "refresh_failed";
 
   return (
     <Bar role="group" aria-label="Измене месечне припреме">
-      <span role="status">
-        {commission && <>Активна комисија: <strong>{commission.naziv}</strong> · </>}
-        {session.canEdit || session.phase === "lost" || session.phase === "release_unconfirmed" ? <Warning>{describe(session)}</Warning> : describe(session)}
-        {session.phase !== "review" && session.status?.locked && session.status.owner?.fullName &&
-          <> · <Warning>Власник закључавања: {session.status.owner.fullName}</Warning></>}
-      </span>
-      <EditButton data-action="start" type="button" size="small" disabled={saving || !session.canStart} onClick={session.start}>
-        Започни измене
-      </EditButton>
-      <EditButton data-action="save" type="button" size="small" disabled={!canSave || saving} onClick={onSave}>
-        {saving ? "Чување измена…" : "Сачувај измене"}
-      </EditButton>
-      {dirtyCount > 0 && <>
+      <Actions>
+        <EditButton data-action="start" type="button" size="small" disabled={saving || !session.canStart} onClick={session.start}>
+          Започни измене
+        </EditButton>
+        <EditButton data-action="save" type="button" size="small" disabled={!canSave || saving} onClick={onSave}>
+          <span aria-hidden={saving || undefined}>Сачувај измене</span>
+          <span aria-hidden={!saving || undefined}>Чување измена…</span>
+        </EditButton>
+        <EditButton hidden={!dirtyCount} data-action="discard" type="button" size="small" variation="secondary" disabled={!dirtyCount || saving || resolution?.kind === "unknown"} onClick={onDiscard}>Одбаци измене</EditButton>
+        <EditButton data-action="finish" type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown" || !(session.canFinish ||
+            (dirtyCount > 0 && ["editing", "verifying", "uncertain", "lost"].includes(session.phase)))} onClick={onFinish}>
+          Заврши измене
+        </EditButton>
+      </Actions>
+      <Status>
+        <span role="status">
+          {commission && <>Активна комисија: <strong>{commission.naziv}</strong> · </>}
+          {session.canEdit || session.phase === "lost" || session.phase === "release_unconfirmed" ? <Warning>{describe(session)}</Warning> : describe(session)}
+          {session.phase !== "review" && session.status?.locked && session.status.owner?.fullName &&
+            <> · <Warning>Власник закључавања: {session.status.owner.fullName}</Warning></>}
+        </span>
         <span role="status">Локално измењених поља: <ChangeCount>{dirtyCount}</ChangeCount>.</span>
-        <EditButton data-action="discard" type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown"} onClick={onDiscard}>Одбаци измене</EditButton>
-      </>}
-      <EditButton data-action="finish" type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown" || !(session.canFinish ||
-          (dirtyCount > 0 && ["editing", "verifying", "uncertain", "lost"].includes(session.phase)))} onClick={onFinish}>
-        Заврши измене
-      </EditButton>
+        {session.periodLocked && <DraftValidation>
+          <span aria-hidden="true">{invalidDraftMessage}</span>
+          {draftError && <span role="alert">{draftError === "payload_too_large" ? "Нацрт прелази 20 MiB." : invalidDraftMessage}</span>}
+        </DraftValidation>}
+      </Status>
+      {(canRecheck && !saving || resolution || session.phase === "lost" && dirtyCount > 0) && <Actions>
       {session.phase === "lost" && dirtyCount > 0 && <Button type="button" size="small" variation="secondary"
         disabled={saving || !session.online} onClick={onRecoverLease}>Поново преузми закључавање</Button>}
       {resolution && <Button type="button" size="small" variation="secondary" disabled={saving} onClick={onRecovery}>
@@ -103,6 +141,7 @@ export default function MonthlyPreparationEditToolbar({
           Провери стање
         </Button>
       )}
+      </Actions>}
     </Bar>
   );
 }

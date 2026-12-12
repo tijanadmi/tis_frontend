@@ -589,7 +589,7 @@ export default function MonthlyPreparation() {
       </Toolbar>
       {(editSession.periodLocked || dirtyCount > 0 || (validYear && commission)) &&
         <MonthlyPreparationEditToolbar session={editSession} commission={commission}
-          dirtyCount={dirtyCount} onDiscard={discardDraft} canSave={canSave} saving={saving}
+          dirtyCount={dirtyCount} draftError={hasDraft ? draftError : null} onDiscard={discardDraft} canSave={canSave} saving={saving}
           onSave={() => void saveChanges()} onFinish={() => requestAction({ kind: "finish" })}
           resolution={resolution} onRecovery={() => openRecovery(resolution)} onRecoverLease={() => {
             recoveryRevision.current++;
@@ -597,8 +597,6 @@ export default function MonthlyPreparation() {
             if (draftMatches && hasDraft) setCheckingRecoveredDraft(true);
           void editSession.recoverLease();
           }} />}
-      {draftError && hasDraft && <Notice role="alert">{draftError === "payload_too_large"
-        ? "Нацрт прелази 20 MiB." : "Исправите неважеће вредности пре чувања."}</Notice>}
       {blocked && <Notice role="alert">Исти захтев са непотврђеним исходом не може поново да се пошаље.</Notice>}
       {saveNotice && !(editSession.canEdit && ["unauthenticated", "authentication_pending"].includes(saveNotice.error)) && <PreparationSaveNotice notice={saveNotice} onRefresh={async () => {
         const refreshed = await editSession.refreshForEditing();

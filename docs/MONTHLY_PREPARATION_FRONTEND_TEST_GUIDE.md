@@ -125,7 +125,7 @@ $runId = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
 Write-Host "Novi fixture run ID: $runId"
 ```
 
-U TOAD-u prvo potvrditi svih šest Oracle identifikacionih parametara. U namenskoj PGI sesiji izvršiti PRECHECK za `2099-07` i novi run ID. Tek posle uspešnog precheck-a i odobrenja DML-a izvršiti CREATE sa `CREATE_TEST_FIXTURE`. Pod TED izvršiti VERIFY. Koristiti direktne parametre u privremenoj kopiji postojećeg `fixture.sql`; za PRECHECK i VERIFY odobrenje i liste su SQL NULL.
+U TOAD-u prvo potvrditi svih šest Oracle identifikacionih parametara. U namenskoj PGI sesiji izvršiti PRECHECK za `2099-07` i novi run ID. Tek posle uspešnog precheck-a i odobrenja DML-a izvršiti CREATE sa `CREATE_TEST_FIXTURE`. Pod TED izvršiti VERIFY. Za direktno izvršavanje u TOAD-u koristiti privremenu kopiju `fixture.sql` i zameniti samo sedam ulaznih bind izraza SQL literalima. Za PRECHECK i VERIFY su `approval_input`, `item_ids_input`, `operations_input` i `exceptions_input` SQL `NULL`. Za CREATE je `approval_input := 'CREATE_TEST_FIXTURE'`, a sve tri liste ostaju `NULL`. Kroz F9 izvršiti blok bez završne samostalne `/`; za Script Runner koristiti `SET SERVEROUTPUT ON SIZE UNLIMITED` i završnu `/`.
 
 **Očekivano** — šest novih PI_DDD, sedam novih PI_DD slogova, T4 vidljiv kao jedna grupa bez API stavki i nula početnih lock i istorijskih slogova. Sačuvati nove GROUP/ITEM ključeve, svih sedam generisanih fizičkih ID-jeva i novi DATPRI marker. Lista UUID-jeva na početku je prazna. **Stop** — zauzet period, neusklađen identitet, nepoznat red ili nedostajući završni marker. Istorijski manifesti, run ID-jevi, fizički ID-jevi, UUID liste i `audit-cleanup.sql` iz zatvorene faze pripadaju prethodnom izvršavanju.
 
@@ -153,7 +153,7 @@ U TOAD-u prvo potvrditi svih šest Oracle identifikacionih parametara. U namensk
 
 1. Pod TED čitati PI_DDD_HIST samo po šest punih ključeva grupa i PI_DD_HIST po sedam novih fizičkih ID-jeva. Za svaki uspešni SAVE uporediti `ID_OPERACIJE`, `NAZIV_POLJA`, sirove stare i nove vrednosti, autora/profil/komisiju i `IZVOR='WEB'`, `TIP_AKCIJE='U'`. Jedan UUID pripada celom batch-u. No-op, odbijen batch i direktna Forms izmena ne treba da imaju nove WEB istorijske redove. Za nepotvrđeni ishod ukrstiti log i SQL pre zaključka i pre odobravanja UUID-a.
 2. Zatvoriti testne sesije i potvrditi nula lock slogova, uključujući istekle. Uporediti 6 osnovnih grupa, 7 fizičkih slogova, marker DATPRI, pune ključeve i isključivo novu listu UUID-jeva sa novim manifestom. Neočekivani slog, nepoznat UUID ili aktivni/istekli lock zaustavlja čišćenje. Koristiti postupak runbook-a za izgubljeni token uz zasebno DBA odobrenje, ako zatreba.
-3. U novoj PGI sesiji izvršiti postojeći CLEANUP za `2099-07`, novi run ID, novih sedam ID-jeva u redosledu ITEM i isključivo potvrđene UUID-jeve. Potvrditi `COMMITTED|CLEANUP` i očekivane brojeve brisanja istorije. Pokrenuti postojeći POSTCHECK sa istim novim run ID-jem i sedam novih fizičkih ID-jeva. Očekivati `CLEAN|0|0|0|0|0`.
+3. U novoj PGI sesiji izvršiti postojeći CLEANUP za `2099-07`, novi run ID, novih sedam ID-jeva u redosledu ITEM i isključivo potvrđene UUID-jeve. Za redovni CLEANUP postaviti `approval_input := 'CLEANUP_TEST_FIXTURE'` i `exceptions_input := NULL`. Samo uz posebno odobrenje koristiti `CLEANUP_TEST_FIXTURE_WITH_IDENTITIES` i `exceptions_input` u formatu `PERIOD|RUN_ID|UUID|ID_USER|ID_KOR|ID_S_KOM` (zapisi odvojeni zarezom). Za POSTCHECK postaviti `approval_input`, `operations_input` i `exceptions_input` na `NULL`, uz isti period, run ID i fizičke ID-jeve. Potvrditi `COMMITTED|CLEANUP` i očekivane brojeve brisanja istorije. Pokrenuti postojeći POSTCHECK sa istim novim run ID-jem i sedam novih fizičkih ID-jeva. Očekivati `CLEAN|0|0|0|0|0`.
 4. Iz nezavisnih sesija pod PGI i TED ponoviti read-only count provere. Po periodu `[DATE '2099-07-01', DATE '2099-08-01')` proveriti PI_DDD, PI_DD i PI_DDD_HIST prema DATIZV; PI_MM_LOCK proveriti po `PERIOD = DATE '2099-07-01'`. Dodatno proveriti novih sedam ID-jeva u osnovnoj PI_DD i PI_DD_HIST i novu UUID listu u obe istorijske tabele, nezavisno od perioda. Svaki broj mora biti nula. Ne koristiti stari `audit-cleanup.sql`.
 5. Evidentirati SHA oba repozitorijuma, prolaz svih provera, uparene UUID-jeve i rezultat čišćenja. Prelazak na 91.7.E.3 zahteva potvrđene testove i build, read-only regresiju, stabilan lease i pouzdan rezultat SAVE-a/konflikta, potvrđenu istoriju i čisto završno stanje fixture-a, kao i zasebno odobrenje početka implementacije. Analiza očuvanja draft-a pri prinudnom gubitku autentifikacije ostaje obavezna pre te implementacije.
 
@@ -190,7 +190,7 @@ Za svaki red evidentirati ID, komisiju, SHA, vreme, stvarni HTTP/UI rezultat i i
 | 23 | P2 ZAM | Izmeniti red, promeniti selekciju, stranicu i pretragu. Sačuvati dok je prvobitni red nevidljiv. | Brojač ostaje, batch uključuje nevidljiv red. I/H odgovaraju punom batch-u. |
 | 24 | P3 ZAM/VN/DV | Selektovati red, otvoriti izbor i LOV, uneti trajanje za VN/DV i promeniti fokus. | Inline editori samo u označenom redu i po pravima. Kontrole ne menjaju selekciju. Izvorna, korektivna i efektivna vrednost se razlikuju. |
 | 25 | P3 ZAM | Pregledati donji panel za T1 pa T4. | Dve jasne celine, jedan prikaz napomene, ZAM upozorenje i nezavisni OPIS/TEKST. T4 samo grupa. |
-| 26 | P3 ZAM | Pregledati status i dugmad u režimu pregleda, uređivanja, oporavka i gubitka. | Crveni status/vlasnik, ljubičasti početak, zeleni SAVE, crveni/narandžasti okviri, narandžasti brojač. Privremena autentifikacija se razlikuje od gubitka. |
+| 26 | P3 ZAM | Pregledati status i dugmad u režimu pregleda, uređivanja, oporavka i gubitka. | Crveni status/vlasnik, plavi početak, zeleni SAVE, crveni/narandžasti okviri, narandžasti brojač. Privremena autentifikacija se razlikuje od gubitka. |
 | 27 | P3 ZAM | Posle potvrđenog SAVE-a blokirati samo naknadni GET. Zatim ponovo učitati. | Jedan success toast, posebno upozorenje za čitanje. Edit ostaje blokiran do uspešnog GET-a. H potvrđuje SAVE. |
 | 28 | P3 ZAM | Otvoriti modal za odbacivanje i konflikt, proveriti fokus i oba izlaza. | Jasne akcije, lokalni datum, crveni naslov konflikta, tri različite vrednosti i bez SAVE-a na klik „ЗАДРЖИ МОЈУ ИЗМЕНУ“. |
 | 29 | P3 svi | Menjati temu, širinu i splitter, dok je red selektovan. Proveriti konzolu i dugme zajedničkog layout-a u portalu. | Čitljiv kontrast, funkcionalna selekcija, nezavisno skrolovanje, nema variation upozorenja. Nema DML-a u ovom koraku. |
@@ -207,26 +207,34 @@ FROM PGI.PI_MM_LOCK WHERE PERIOD = DATE '2099-07-01' ORDER BY ID_S_KOM;
 
 -- G: po punom ključu i markeru za svih šest grupa
 SELECT DATPRI, DATIZM, KOM1, KOM2, KOM3, KOM4, KOM5, KOM6, KOM7, KOM8,
-       OPIST4, DBMS_LOB.GETLENGTH(TEKST) AS TEXT_LENGTH
+       CASE WHEN KOM2 IS NULL THEN 'NULL' WHEN ASCII(KOM2) = 32 THEN 'SPACE' ELSE 'VALUE' END AS KOM2_STATE,
+       ASCII(KOM2) AS KOM2_ASCII,
+       OPIST4, CASE WHEN TEKST IS NULL THEN 'NULL' ELSE 'CLOB' END AS TEXT_STATE,
+       DBMS_LOB.GETLENGTH(TEKST) AS TEXT_LENGTH
 FROM PGI.PI_DDD
 WHERE DATIZV = TO_DATE(:datizv, 'YYYY-MM-DD"T"HH24:MI:SS')
   AND ID_S_TIPD = :tipd AND ID1 = :id1
   AND DATPRI = TO_DATE(:run_id, 'YYYYMMDDHH24MISS');
 
 -- I: ponoviti za ciljane fizičke ID iz manifesta
-SELECT ID_PI_DD, DATPRI, DATIZM, ID_S_VRPD, ID_S_VRPD_ZAM, ID_S_VRPD_VNO,
-       ID_S_VRPD_DV, TRAJ_VNO, TRAJ_DV
+SELECT ID_PI_DD, DATPRI, DATIZM, VREPOC, VREZAV, TRAJ, OPIS,
+       NAPOMENA_ZAM, NAPOMENA_VNO, NAPOMENA_DV,
+       ID_S_VRPD, ID_S_VRPD_ZAM, ID_S_VRPD_VNO, ID_S_VRPD_DV, TRAJ_VNO, TRAJ_DV
 FROM PGI.PI_DD
 WHERE ID_PI_DD = :id_pi_dd AND DATPRI = TO_DATE(:run_id, 'YYYYMMDDHH24MISS');
 
 -- H: istorija događaja i fizičke stavke
-SELECT ID_OPERACIJE, ID_USER, ID_KOR, ID_S_KOM, IZVOR, TIP_AKCIJE, NAZIV_POLJA
+SELECT ROWIDTOCHAR(ROWID) AS HIST_ROW_ID, DATIZM, ID_OPERACIJE, ID_USER, ID_KOR,
+       ID_S_KOM, IZVOR, TIP_AKCIJE, NAZIV_POLJA, STARA_VREDNOST, NOVA_VREDNOST
 FROM PGI.PI_DDD_HIST
 WHERE DATIZV = TO_DATE(:datizv, 'YYYY-MM-DD"T"HH24:MI:SS')
   AND ID_S_TIPD = :tipd AND ID1 = :id1;
-SELECT ID_OPERACIJE, ID_USER, ID_KOR, ID_S_KOM, IZVOR, TIP_AKCIJE, NAZIV_POLJA
+SELECT ROWIDTOCHAR(ROWID) AS HIST_ROW_ID, DATIZM, ID_OPERACIJE, ID_USER, ID_KOR,
+       ID_S_KOM, IZVOR, TIP_AKCIJE, NAZIV_POLJA, STARA_VREDNOST, NOVA_VREDNOST
 FROM PGI.PI_DD_HIST WHERE ID_PI_DD = :id_pi_dd;
 ```
+
+Za drugu komisiju u proveri izbora zameniti KOM2 odgovarajućom kolonom KOM1–KOM8. `HIST_ROW_ID` je fizički identifikator zapisa za ovaj snapshot. Za CLOB uporediti očekivanu dužinu i, po potrebi, sadržaj ciljanim `DBMS_LOB.COMPARE(TEKST, :expected_clob)` u sesiji. Rezultat 0 potvrđuje jednakost nepraznih ili praznih CLOB vrednosti; NULL proveriti zasebno. Za istoriju pregledati stare i nove vrednosti samo kada scenario to zahteva. U tehnički log upisati identifikator, dužinu i ishod poređenja.
 
 Za završni POSTCHECK pod PGI i TED prebrojati PI_DDD, PI_DD i PI_DDD_HIST po poluotvorenom intervalu od DATE '2099-07-01' do DATE '2099-08-01', PI_MM_LOCK po PERIOD, PI_DD i PI_DD_HIST po novim ID_PI_DD i obe istorijske tabele po novim ID_OPERACIJE. Svi brojevi moraju biti nula. Primeniti redosled i rollback kriterijume iz odeljka 9. Posle neuspešnog POSTCHECK-a ne ponavljati CLEANUP napamet.
 
@@ -234,7 +242,7 @@ Za završni POSTCHECK pod PGI i TED prebrojati PI_DDD, PI_DD i PI_DDD_HIST po po
 
 Koristiti Node.js 22 ili noviji i instalirani Chrome ili Edge. Dodatna instalacija npm paketa nije potrebna. Alat je u `tools/preparation-interceptor`, izvan Vite aplikacija. Koristi privremeni browser profil i slučajni lokalni DevTools port. Radi samo sa PGI originom `http://localhost:5102` i backendom `http://localhost:8081`.
 
-1. Potvrditi šest parametara EMSDB19CTEST i read-only proveriti postojeći fixture iz odeljka 13. G/I/H/L iz odeljka 11 su polazni snapshot. Uključiti i istekle lock slogove i zabeležiti aktuelne UUID-jeve.
+1. Potvrditi šest parametara EMSDB19CTEST i read-only proveriti novi, odobreni fixture iz odeljka 6. G/I/H/L iz odeljka 11 su polazni snapshot. Uključiti i istekle lock slogove i zabeležiti aktuelne UUID-jeve.
 2. Pokrenuti backend, portal i PGI prema odeljku 4. U četvrtom PowerShell prozoru pokrenuti:
 
 ```powershell
@@ -271,27 +279,66 @@ node --test tools/preparation-interceptor/*.test.mjs
 Remove-Item Env:PGI_TEST_BROWSER
 ```
 
-## 13. Nastavak posle 09.12.2026.
+## 13. Istorijski zapis ciklusa — 09.12.2026.
 
-Koristiti postojeći manifest za 2099-07, RUN_ID 20261209094239, sa 6 događaja, 7 fizičkih stavki (1111022–1111028), 9 WEB operacija i 20 istorijskih zapisa. Na kraju prethodnog rada nije bilo aktivnih lock-ova. Potvrditi polazno stanje read-only upitima iz odeljka 11. Odeljci 6 i 9 opisuju zaseban postupak. U ovom nastavku CREATE, CLEANUP i DDL su van obuhvata.
+**Arhiva završenog ciklusa.** Fixture 2099-07, RUN_ID 20261209094239, potpuno je očišćen. Fizički ID-jevi 1111022–1111028 i UUID-jevi tog ciklusa služe isključivo kao evidencija. Za nove provere koristiti novi manifest prema odeljku 6.
 
 Potvrđene grane su isti lock kroz T1–T4, blokada drugog taba, paralelni ZAM/DV upisi različitih polja iste stavke, nezavisni release, višestruki refresh uz očuvan nacrt, oporavak posle kratkog prekida, istek i eksplicitni reacquire, Forms konflikt pre SAVE-a i zadržavanje izmene uz eksplicitni SAVE. Potvrđeni su ZAM T1–T3 s CLOB-om preko 4000 znakova, DV trajanje/vrsta/napomena/izbor, NULL reset, istorija, Ostani i Odbaci pri promeni tačke/meseca/godine i potvrda čuvanja.
 
-1. P1 01 i 06. Proveriti dvoklik i kontrolisano preklapanje GET-a, heartbeat-a i refresh-a. Tri paralelna GET-a posle DEF-05 već su prošla.
-2. P1 10 i 11. Proveriti nepoznat SAVE/RELEASE lokalnim interceptorom iz odeljka 12. Bez njega browser test označiti BLOCKED.
-3. P2 12–18. Dovršiti VN/DV, komisije sa ograničenim pravima, T4, neproverene grane konflikta, atomarnost i no-op. Za aktuelne poslovne granice T1/T2 primeniti DEF-06 iz odeljka 14.
-4. P2 19–23. Proveriti Sačuvaj i nastavi, brze filtere i očuvanje nacrta kroz selekciju, pretragu i paginaciju.
-5. P3 24–29. Proveriti UI u obe teme, uključujući crveni podebljani prikaz vlasnika, crveni naslov konflikta, splitter, širine i konzolu. Posle uspešnog SAVE-a napraviti novi nacrt i potvrditi nestanak prethodne poruke.
-
-## 14. Rezultati 10.12.2026. i nastavak 11.12.2026.
+## 14. Istorijski zapis ciklusa — 10–11.12.2026.
 
 Na poslovnom računaru zabeleženi su frontend regresija 43/43 PASS, interceptor 8/8 PASS uključujući Chromium integraciju, production build 5/5 PASS, backend testovi bez Oracle opt-in-a, build i vet PASS i UI lista 6/6 PASS.
 
-A–D su prošli SQL provere sa stvarnom aplikacijom i Oracle testnom bazom. A nije upisao podatke ni istoriju. B je upisao tačno jednom, bez dupliranja nakon oporavka. C je zadržao lock do eksplicitnog ponovnog RELEASE-a. D je obrisao lock, a ponovljeni RELEASE je prošao bez neželjenih posledica. Ovi rezultati važe za proverene grane. Pre nastavka read-only proveriti inventar i istoriju postojećeg fixture-a. CLEANUP ostaje van obuhvata.
+A–D su prošli SQL provere sa stvarnom aplikacijom i Oracle testnom bazom. A nije upisao podatke ni istoriju. B je upisao tačno jednom, bez dupliranja nakon oporavka. C je zadržao lock do eksplicitnog ponovnog RELEASE-a. D je obrisao lock, a ponovljeni RELEASE je prošao bez neželjenih posledica. Ovi rezultati važe za proverene grane.
 
-Za 11.12.2026:
+Tadašnji plan obuhvatao je granice trajanja, oznake neuspešnih mutacija i fokus u obe teme. Ishodi ciklusa sačuvani su u odeljku 15.
 
-1. P1. Ponoviti automatizovanu regresiju i provere build-a. Proveriti da su poruka nepotvrđenog RELEASE-a i naslov nepotvrđenog SAVE-a crveni, podebljani i čitljivi u obe teme. Za ručnu reprodukciju koristiti postojeći interceptor po odeljku 12 i evidentirati eventualne nove operacije. Pokriće A–D od prethodnog dana ostaje evidentirano.
-2. P2. Na namenskom fixture-u proveriti T1 00:00, 01:30, 23:59 i 24:00, kao i blokadu 1:30, 024:00, 00001:30, 01:3, 24:01, 25:59 i 10:60. Proveriti T2 24:01, 29:57, 99:59, 120:15 i 99999:59, uz blokadu 10:60 i 100000:00. Proveriti T3 00:23, 35:12 i 99999:23, uz blokadu 00:24 i 123456:12. Proveriti NULL reset, očuvanje originala i da UI odbijanje ne šalje SAVE. Kod potvrđenog SAVE-a u istoriji evidentirati samo korekciju odgovarajuće komisije.
-3. P3. U obe teme proveriti zaobljenje (20 px izbori i trajanje, 10 px tekstualna polja) i focus indikator uz tastaturu. Validno fokusirano polje ima plavu ivicu i plavi okvir. Nevalidno polje zadržava crvenu ivicu pre i posle fokusa i dobija crveni okvir pri fokusu. Proveriti poruku greške, aria-invalid i istu geometriju u sva četiri stanja. U svetloj temi proveriti zebru, grupne ivice, aktivni red, odvojene donje panele i markere izmena.
-4. P3. UI-13 proveriti na istoj selekciji pre i posle klika, otvaranja/zatvaranja liste i Tab/Shift+Tab fokusa. Ponoviti sa kraćim i dužim tekstom, pri suženom prozoru i pomerenom splitteru, sa scroll pozicijom na sredini i na ivici vidljivosti. Uporediti širine kolona, visinu reda i kontrola, poziciju splittera i scrollTop/scrollLeft u tabeli i detaljima. Fokus sme da dovede skriveno polje u vidljivo područje. Nepotrebno pomeranje pri fokusu već vidljivog polja je FAIL. Ako se prethodno pomeranje u istim uslovima ne može reprodukovati, zabeležiti tačne uslove i proverene geometrijske vrednosti.
+## 15. Завршни резултати циклуса 09–11.12.2026. и циљане накнадне провере
+
+Према достављеном извештају са пословног рачунара, 11.12.2026. су прошли frontend 44/44, interceptor 8/8 (укључујући Chromium), production build 5/5, go test ./... -count=1 (укључујући cmd/api, без Oracle opt-in тестова), go build ./..., go vet ./... и git diff --check. Локални полазни HEAD-ови су frontend 779d7878717b6c305528bc7a91d8ea14f9b7faf2 и backend 12cee977044f8bee582790565f0d5569a5479321.
+
+| Област | Потврђено у циклусу |
+|---|---|
+| Закључавање | По комисији, двоклик шаље један acquire, исти lock кроз тачке, други језичак истог корисника остаје у прегледу. ZAM и DV су паралелно мењале различита поља исте ставке без преписивања, уз независни release. |
+| Пријава и мрежа | Аутоматска обнова уз очуване локалне измене, један refresh за паралелне GET 401, наставак heartbeat-а после обнове, кратак и дуг прекид везе, очуване измене после губитка lock-а и поновни acquire са провером оригинала. |
+| Чување и конфликт | Атомско чување и rollback на конфликту после симулиране Forms измене, прихват вредности базе, задржавање сопствене измене без аутоматског уписа и експлицитан SAVE после решења. Чување T1–T4, група и ставки, CLOB преко 4.000 знакова, NULL reset врсте и трајања. T4 ZAM је уписао KOM2, TEKST и OPIST4, уз очувану физичку PI_DD ставку. Враћање локалне вредности на оригинал је уклонило потребу за уписом. |
+| Трајање | DV и VN: 40 провера, шест успешних чувања и један додатни VN NULL reset, без међусобног преписивања. T1 тачно пет ASCII знакова HH:MM до 24:00, T2 HH:MM са минутима 00–59 и без пословног максимума сати, T3 DD:HH са сатима 00–23, обе са лимитом осам бајтова. NULL је дозвољен; оригинали и формат се не прерачунавају. |
+| Навигација и приказ | Остани, Одбаци и Сачувај за тачку, месец и годину. Очување измене скривене претрагом. Светла и тамна тема, ширина прозора, splitter и независни скрол. Потврђени SAVE приказује toast. Последња провера није показала variation упозорење. |
+| Непознат исход | A и C пре прослеђивања, B после HTTP 200 и D после HTTP 204 уз прекид доставе одговора. Без аутоматског replay-а и лажне потврде. На SAVE-у локалне измене остају и могуће је читање стања; на RELEASE-у могуће је експлицитно поновити ослобађање. Поновљене визуелне провере A и C 11.12. су PASS. |
+
+DEF01, DEF05 и DEF06 су функционално отклоњени у тестираним гранама. DEF02 и DEF04 нису поново репродуковани. UI13 је поново уочен при фокусу, променама стања и повремено првом клику на SAVE. UI14 је био отворен на крају тог циклуса. У G.2 је имплементиран и локално аутоматизовано потврђен. UI13 и даље чека практичну потврду. Oracle верификација TEST01 и TEST02 је NOT RUN.
+
+Fixture 2099-07, RUN_ID 20261209094239, је очишћен. Физички ID-јеви и UUID-јеви тог manifest-а не смеју се поново користити. За будуће Oracle провере користити засебно одобрен нов fixture.
+
+### Циљани редослед накнадних провера
+
+1. P1 без Oracle-а. На целој страници са контролисаним mock одговорима проверити први клик на SAVE и тачно један захтев после прве измене, конфликта и обнове пријаве. Поновити на широкој и уској ширини, у обе теме, на врху и при скролу. Упоредити координате дугмета и циљ догађаја пре/после focus и blur прелаза.
+2. P2 без Oracle-а. За VN и DV на T1–T3 унети неважеће трајање, фокусирати мишем и тастатуром, скроловати детаље и исправити унос. Порука мора бити видљива, без одсецања и промене геометрије; неважећа вредност не шаље SAVE. Проверити фокус у дијалозима и чување након промене странице табеле. Поновити interceptor suite и frontend build.
+3. P1 у одобреном окружењу по потреби. Контролисано преклапање GET/heartbeat обнове, SAVE непосредно пре истека токена, два различита корисника исте комисије, неуспешан GET после потврђеног SAVE-а и непознат RELEASE током промене периода. Потврдити да нема replay-а или погрешне навигације.
+4. P2 у одобреном окружењу по потреби. Допунити практичну матрицу свих осам комисија, директни backend no-op и поређење дугог CLOB-а знак по знак. Неактивна постојећа LOV вредност остаје BLOCKED док нема одобреног примера за T1–T3. Не понављати већ потврђене сценарије осим када их конкретна измена дотиче.
+
+### Циљана провера 91.7.G.2 (до 30 минута)
+
+1. **P1, 8 минута.** Први унос у Опис, Текст, Напомену, врсту и трајање. За сваки проверити да бројач и стара порука не померају дугме. Кликнути једном на доступно „Сачувај измене“. На одобреном новом fixture-у проверити један захтев и једну операцију у историји. Зауставити ако има понављања или клик изостане.
+2. **P2, 8 минута.** VN и DV, T1–T3, светла и тамна тема, ужи и шири прозор. Унети неисправно трајање, проверити црвену ивицу, поруку уз поље, стабилне димензије, скрол, тастатурни фокус и блокаду чувања. Затим исправити унос и проверити да порука нестаје.
+3. **P1, 9 минута.** Поновити први клик после решавања конфликта и обнове пријаве, користећи постојећи поступак из водича. Унапред започети чекање на истек пријаве или користити контролисан тестни одговор. Проверити исход у историји пре новог покушаја.
+4. **P1, 5 минута.** Евидентирати PASS/FAIL, идентитет тестног циклуса и UUID-јеве. За CLEANUP користити нови инвентар и, само уз посебно одобрење, изузетке из Oracle runbook-а. Oracle провере ових корекција су NOT RUN до пословне верификације.
+
+Локална аутоматска провера G.2 — 44/44 Node регресије, 8/8 interceptor сценарија са Chromium-ом, 1/1 Chromium регресија комплетне PGI странице и 5/5 production build-ова. Chromium користи синтетичке одговоре. Покрива VN и DV на T1–T3, светлу и тамну тему на 1280 и 800 px, геометрију при првој неважећој измени, први клик и један SAVE, претходну потврду, решавање конфликта и обнову пријаве после 401 без поновног слања SAVE-а. Ручна потврда клика у стварном окружењу, укључујући фокус на Опис, Текст, Напомену и листу врста, и даље је отворена.
+
+### Sledeći radni dan — ciljana poslovna verifikacija
+
+| Korak | Aktivan rad | Postupak i kriterijum |
+|---|---:|---|
+| 1. Preuzimanje | 5 min | Odeljak 1. Na oba repozitorijuma pregledati preklapanja, primeniti fast-forward i potvrditi objavljene SHA vrednosti. |
+| 2. Regresija | 5 min | Odeljci 2, 3 i 12. Pokrenuti Node testove, Chromium sa `PGI_TEST_BROWSER`, build svih pet aplikacija i Go test/build/vet bez Oracle opt-in-a. Zaustaviti zavisne provere pri FAIL ili BLOCKED. |
+| 3. Istorijski podaci | 5 min | Odeljak 5. Otvoriti reprezentativni istorijski mesec u režimu pregleda i proveriti raspored, trajanje i odsustvo novog lock-a. |
+| 4. Nov fixture | 8–12 min | Odeljak 6. Proveriti okruženje, zabeležiti novi UTC RUN_ID, uraditi PRECHECK, posebno odobreni CREATE i VERIFY pod TED. Sačuvati nov manifest i početne G/I/H/L rezultate. |
+| 5. T3 | 5 min | Upit I za grupe 93–95. Očekivati početke 14.07. 05:04, 30.07. 00:00 i 19.07. 00:00. Samo 93 ima kraj 15.07. 07:04. Očekivani TRAJ je redom `01:02`, `02:00`, `02:00`. API prikazuje 93 i 94. Zaustaviti se ako CREATE provera UZMI_DAT_DEO ili inventar odstupa. |
+| 6–7. UI i SAVE | 15–25 min | Primeniti ciljanu listu G.2. Proveriti stabilnost fokusa, validacionu poruku, tab i skrol, obe teme i prvi klik posle konflikta i obnove prijave. Po kliku proveriti jedan SAVE zahtev i, kod potvrđenog upisa, jedan UUID u istoriji. |
+| 8. TEST01 | 10–15 min | Pripremiti istoriju sa potvrđenim autorom van podrazumevane liste i evidentirati njegovu tačnu trojku. Ako takav odobren profil nije dostupan, označiti proveru pozitivnog izuzetka kao BLOCKED. Proveriti odbijanja pre jednog konačnog pozitivnog izvršavanja. |
+| 9. Čišćenje | 8–12 min | Zaustaviti testne sesije, potvrditi nula lock-ova, pokrenuti odobreni CLEANUP sa novim manifestom, POSTCHECK i nezavisne read-only provere pod PGI i TED prema odeljku 9. Pozitivan TEST01 je istovremeno konačni CLEANUP. |
+
+Planirati **oko 60–85 min aktivnog rada**. Odvojeno računati **oko 10–20 min čekanja** na build, testove i prijavu, uz dodatno vreme stvarnog TTL-a ako se obnova prijave proverava prirodnim istekom. Tokom čekanja na obnovu raditi kompatibilne read-only provere u drugom profilu. Tabela pokriva ciljanu regresiju G.2.
+
+**Negativne TEST01 provere.** Koristiti zasebnu namensku PGI sesiju, identičan novi manifest i read-only inventar pre svakog pokušaja. Prvo probati neispravno odobrenje, neispravnu ili nepotpunu stavku, duplikat i pogrešan period, RUN_ID ili UUID. Zatim proveriti pogrešnu trojku i neiskorišćen izuzetak. Za potonje, uz ciljani unos zadržati odobreni stvarni istorijski zapis sa potvrđenim nestandardnim autorom čiji UUID namerno nije na listi operacija, kao nezavisnu prepreku brisanju. Prihvatiti PASS samo kad je dobijen očekivani razlog odbijanja; ako zaštitni zapis prvi izazove odbijanje, ciljanu granu označiti BLOCKED. Posle svakog pokušaja zahtevati odsustvo `COMMITTED|CLEANUP` i identične ključeve, fizičke ID-jeve, istorijske identifikatore i UUID-jeve u nezavisnom čitanju. Pri odstupanju odmah zaustaviti postupak i proveriti stanje bez ponavljanja. Za pozitivan CLEANUP vratiti kompletnu proverenu listu operacija.

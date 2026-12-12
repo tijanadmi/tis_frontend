@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import { createServer } from "vite";
+import { connectBrowser, launchBrowser } from "./browser.mjs";
+
+const executable = process.env.PGI_TEST_BROWSER;
+const root = fileURLToPath(new URL("../../apps/pogonski-izvestaj/", import.meta.url));
+const base = "/pogonski-izvestaj";
+
+test("PGI: duration alert preserves geometry and the first pointer click saves once", {
+  skip: !executable, timeout: 90_000,
+}, async (t) => {
+  let saves = 0;
+  let refreshes = 0;
+  let commission;
+  let saveConflict;
+  let refuseSaveOnce = false;
+  let currentDuration;
+  const mock = {
+    name: "monthly-preparation-test-api",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const url = new URL(request.url, "http://localhost");
+        if (!url.pathname.startsWith("/mock/")) return next();
+        const path = url.pathname.slice(5);
+        const period = Object.fromEntries(["year", "month"].map((key) => [key, Number(url.searchParams.get(key))]));
+        const tipd = Number(url.searchParams.get("tipd"));
+        const json = (data, status = 200) => {
+          response.writeHead(status, { "Content-Type": "application/json" });
+          response.end(JSON.stringify(data));
+        };
+        if (path === "/users/get_user_by_token") return json({ user_id: 101, user_role: ["PGI"] });
+        if (path === "/tokens/renew_access") {
+          refreshes++;
+          return json({ access_token_expires_at: new Date(Date.now() + 60_000).toISOString() });
+        }
+        if (path.endsWith("/komisije")) return json({ aktivnaKomisija: commission, podrzaneTacke: [1, 2, 3, 4] });
+        if (path.endsWith("/vrste-dogadjaja")) return json({ vrste: [{ id: "47", sifra: "47", naziv: "Test" }] });
+        if (path.endsWith("/lock") && request.method === "GET") return json({ period, locked: false });
+        if (path.endsWith("/lock") || path.endsWith("/heartbeat")) {
+          request.setEncoding("utf8");
+          let body = "";
+          request.on("data", (chunk) => { body += chunk; });
+          request.on("end", () => {
+            const { year, month } = JSON.parse(body);
+            json({ period: { year, month }, locked: true, lockToken: "0123456789ABCDEF0123456789ABCDEF",
+              expiresInSeconds: 300 }, request.method === "POST" ? 201 : 200);
+          });
+          return;
+        }
+        if (path.endsWith("/izmene")) {
+          saves++;
+          if (refuseSaveOnce) {
+            refuseSaveOnce = false;
+            return json({ code: "unauthenticated" }, 401);
+          }
+          if (saveConflict) {
+            const conflict = saveConflict;
+            saveConflict = null;
+            currentDuration = "01:02";
+            return json({ code: "original_value_conflict", konflikti: [conflict] }, 409);
+          }
+          return json({ idOperacije: "12345678-1234-1234-1234-123456789abc",
+            izmenjenoDogadjaja: 0, izmenjenoStavki: 1, izmenjenoPolja: 1 });
+        }
+        if (path === "/mesecni/priprema") return json({
+          period, tipd, aktivnaKomisija: commission, totalGroups: 1, totalRows: 1,
+          dogadjaji: [{
+            kljuc: { datizv: `${period.year}-${String(period.month).padStart(2, "0")}-01T00:00:00`, id_s_tipd: tipd, id1: "91" },
+            rbr: 1, izboriKomisija: Array(8).fill(null), tekst: "Test",
+            stavke: [{ id_pi_dd: "9999999999999999999", stav: 1, opis: "Test",
+              original: { trajanje: "01:00" },
+              korekcijePoKomisiji: { [commission.sifra]: { trajanje: currentDuration, id_s_vrpd: null, napomena: null } } }],
+          }],
+        });
+        return json({}, 404);
+      });
+    },
+  };
+  const server = await createServer({ root, plugins: [mock], server: { host: "127.0.0.1", port: 0, watch: null },
+    define: { "import.meta.env.VITE_BACKEND_URL": JSON.stringify("/mock") } });
+  let browser, client;
+  t.after(async () => {
+    await client?.close();
+    await browser?.close();
+    await server.close();
+  });
+  await server.listen();
+  browser = await launchBrowser(executable, ["--headless=new", "--disable-gpu"]);
+  client = await connectBrowser(browser.address, () => {}, () => {});
+  const { targetId } = await client.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await client.send("Target.attachToTarget", { targetId, flatten: true });
+  const send = (method, params = {}) => client.send(method, params, sessionId);
+  const evaluate = async (expression) => {
+    const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, returnByValue: true });
+    assert.equal(exceptionDetails, undefined, "page JavaScript evaluation");
+    return result.value;
+  };
+  async function wait(expression, description) {
+    for (let retry = 0; retry < 100; retry++) {
+      if (await evaluate(expression)) return;
+      await delay(100);
+    }
+    assert.fail(description);
+  }
+  async function click(selector) {
+    const { x, y } = await evaluate(`(() => {
+      const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  }
+  const port = server.httpServer.address().port;
+  const save = '[data-action="save"]';
+  for (const [width, dark, point, code] of [
+    [1280, false, 1, 3], [800, true, 1, 4],
+    [800, true, 2, 3], [1280, false, 2, 4],
+    [1280, false, 3, 3], [800, true, 3, 4],
+  ]) {
+    commission = { id: code, sifra: String(code), naziv: code === 3 ? "VN" : "DV" };
+    currentDuration = null;
+    const input = point === 3 ? 'input[placeholder="DD:HH"]' : 'input[placeholder="HH:MM"]';
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 850, deviceScaleFactor: 1, mobile: false });
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}${base}/mesecni/priprema` });
+    await wait('document.querySelector(\'[data-action="start"]:enabled\') !== null', "synthetic page did not reach review");
+    assert.equal(await evaluate('document.documentElement.classList.contains("dark-mode")'), dark);
+    if (point > 1) {
+      const pointSelect = 'label:has(option[value="4"]):not(:has(option[value="5"])) select';
+      await click(pointSelect);
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "End", windowsVirtualKeyCode: 35 });
+      for (let i = point; i < 4; i++) {
+        await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowUp", windowsVirtualKeyCode: 38 });
+      }
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", windowsVirtualKeyCode: 13 });
+      await wait(`document.querySelector("table")?.getAttribute("aria-label")?.endsWith("Т${point}")`, "report point did not change");
+    }
+    await click('[data-action="start"]');
+    await wait(`document.querySelector(${JSON.stringify(input)}) !== null`, "synthetic page did not reach editing");
+    const geometry = () => evaluate(`[...document.querySelectorAll(
+      ${JSON.stringify(`${input}, ${save}, table, thead, tbody tr, textarea`)}
+    )].map(el => el.getBoundingClientRect().toJSON())`);
+    const initial = await geometry();
+    await click(input);
+    await send("Input.insertText", { text: point === 3 ? "00:24" : "10:60" });
+    await wait('Boolean(document.querySelector(\'input[aria-invalid="true"][aria-describedby]\'))', "invalid duration not detected");
+    assert.deepEqual(await geometry(), initial);
+    assert.equal(await evaluate(`(() => {
+      const field = document.querySelector(${JSON.stringify(input)});
+      const alert = document.getElementById(field.getAttribute("aria-describedby"));
+      return alert?.parentElement === document.body && !alert.hasAttribute("data-offscreen") &&
+        document.querySelector(${JSON.stringify(save)}).disabled;
+    })()`), true);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 2, windowsVirtualKeyCode: 65 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", modifiers: 2, windowsVirtualKeyCode: 65 });
+    await send("Input.insertText", { text: point === 3 ? "01:12" : "01:30" });
+    await wait(`!document.querySelector(${JSON.stringify(save)}).disabled`, "valid edit did not enable save");
+    assert.deepEqual(await geometry(), initial);
+    const before = saves;
+    await click(save);
+    await wait('document.querySelector(\'[data-action="discard"]\').hidden', "save did not clear local edits");
+    assert.equal(saves, before + 1);
+    if (point === 1 && code === 3) {
+      await wait(`Boolean(document.querySelector(${JSON.stringify(input)}))`, "editor unavailable after refresh");
+      // The second edit starts with the previous confirmation on screen.
+      const previousButton = await evaluate(`document.querySelector(${JSON.stringify(save)}).getBoundingClientRect().toJSON()`);
+      await click(input);
+      await send("Input.insertText", { text: "02:00" });
+      await wait(`!document.querySelector(${JSON.stringify(save)}).disabled`, "second edit did not enable save");
+      assert.deepEqual(await evaluate(`document.querySelector(${JSON.stringify(save)}).getBoundingClientRect().toJSON()`), previousButton);
+      const now = new Date();
+      const prior = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      saveConflict = { kljuc: { datizv: `${prior.getFullYear()}-${String(prior.getMonth() + 1).padStart(2, "0")}-01T00:00:00`,
+        id_s_tipd: 1, id1: "91" }, id_pi_dd: "9999999999999999999", polje: "trajanje" };
+      await click(save);
+      const keep = 'dialog[open] button:nth-last-child(2)';
+      await wait(`document.querySelector(${JSON.stringify(keep)})?.disabled === false`, "conflict actions not available");
+      assert.equal(saves, before + 2);
+      await click(keep);
+      await wait(`!document.querySelector(${JSON.stringify(save)}).disabled`, "resolved draft was not ready");
+      assert.equal(saves, before + 2);
+      await click(save);
+      await wait('document.querySelector(\'[data-action="discard"]\').hidden', "resolved save did not clear local edits");
+      assert.equal(saves, before + 3);
+      await wait(`Boolean(document.querySelector(${JSON.stringify(input)}))`, "editor unavailable after resolved save");
+      await click(input);
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", modifiers: 2, windowsVirtualKeyCode: 65 });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", modifiers: 2, windowsVirtualKeyCode: 65 });
+      await send("Input.insertText", { text: "03:00" });
+      await wait(`!document.querySelector(${JSON.stringify(save)}).disabled`, "auth scenario draft unavailable");
+      const beforeRenew = refreshes;
+      refuseSaveOnce = true;
+      await click(save);
+      for (let retry = 0; refreshes === beforeRenew && retry < 100; retry++) await delay(100);
+      assert.ok(refreshes > beforeRenew, "authentication was not renewed");
+      await wait(`!document.querySelector(${JSON.stringify(save)}).disabled`, "SAVE unavailable after lease reconfirmation");
+      assert.equal(saves, before + 4, "authentication renewal must not replay SAVE");
+      await click(save);
+      await wait('document.querySelector(\'[data-action="discard"]\').hidden', "explicit SAVE after renewal did not clear draft");
+      assert.equal(saves, before + 5);
+    }
+    await evaluate('localStorage.removeItem("isDarkMode")');
+  }
+  assert.ok(refreshes > 0);
+});

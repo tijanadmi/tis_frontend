@@ -1,4 +1,6 @@
 import styled from "styled-components";
+import { useId, useRef } from "react";
+import PreparationDurationError from "./PreparationDurationError";
 import { preparationFieldFocus } from "./preparationEditorStyles";
 import { describePreparationChoice, preparationCommissionNames } from "./preparationDisplay";
 
@@ -185,6 +187,8 @@ export function CorrectionEditor({
   }[field];
 
   const isType = field === "vrstaDogadjaja";
+  const durationInput = useRef(null);
+  const durationErrorId = useId();
   const format = tipd === 3 ? "DD:HH" : "HH:MM";
   const options = lov?.data?.vrste ?? [];
   const activeOption = options.find(({ id }) => id === correction);
@@ -250,6 +254,8 @@ export function CorrectionEditor({
       ) : (
         <>
           <input
+            ref={durationInput}
+            aria-describedby={invalid ? durationErrorId : undefined}
             aria-label={`Корекција: трајање (${format})`}
             aria-invalid={invalid}
             placeholder={format}
@@ -260,12 +266,12 @@ export function CorrectionEditor({
           />
 
           {invalid && (
-            <span role="alert">
+            <PreparationDurationError anchor={durationInput} id={durationErrorId}>
               Унесите трајање у облику {format}, до 8 бајтова.
               {tipd === 1
                 ? " Унесите две цифре за сате и две за минуте. Дозвољено је од 00:00 до 24:00."
                 : tipd === 3 ? " Сати морају бити од 00 до 23." : " Минути морају бити од 00 до 59."}
-            </span>
+            </PreparationDurationError>
           )}
         </>
       )}
