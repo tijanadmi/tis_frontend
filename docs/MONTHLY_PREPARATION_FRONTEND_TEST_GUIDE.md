@@ -352,10 +352,26 @@ Radni računar: Node 44/44, interceptor/Chromium 9/9, build 5/5, Go test/build/v
 3. **Isti novi julski fixture.** Sa odobrenim nalozima testirati UI13: fokus editora, Alt+Tab povratak bez klika, zatim POVRATAK → klik na OPIS i POVRATAK → klik na SAVE, pa završetak rada. Ako je lease još u proveri, prvi klik ne sme poslati zahtev. Nakon potvrde jedan klik šalje tačno jedan SAVE. Za merenje uporediti toolbar, tabelu, detalje, splitter i scroll pre odlaska, tokom povratka i nakon potvrde. Proveriti UI15 na širokom i uskom ekranu u obe teme. Ponoviti UI14 i prvi SAVE nakon kontrolisanog konflikta iz odeljka 8, bez ponovnog slanja. Broj uspešnih SAVE zahteva povezati sa stvarnim UUID-jevima u istoriji.
 4. **PGI i nezavisni TED.** Zatvoriti sesije i potvrditi nula lock-ova. Na julskom fixture-u izvršiti negativni i pozitivni CHECK_PURGE, sa TED snapshotom pre i posle svakog pokušaja. PGI zatim čisti oba perioda odvojeno. TED izvršava POSTCHECK za oba meseca i proverava sve fizičke ID-jeve i UUID-jeve. Za tačne komande, očekivane markere i FAIL/BLOCKED kriterijume pratiti backend `docs/oracle/monthly-preparation-save/README.md`, odeljak G.3.
 
-G.3 ostaje otvoren do završetka stvarne integracione verifikacije. Za novi TEST01 koristiti isključivo G.3 postupak sa `CHECK_PURGE` za proveru neiskorišćenog izuzetka.
+Pre završnog ciklusa G.3 je bio otvoren do stvarne integracione verifikacije. Za novi TEST01 koristiti isključivo G.3 postupak sa `CHECK_PURGE` za proveru neiskorišćenog izuzetka.
 
 Zatvaranje G.3 zahteva potvrđen UI13 bez neželjenog pomaka u stvarnom povratku, UI15 i UI14 regresiju, prvi SAVE posle konflikta, TEST02 za oba perioda iz odobrene verzije, ciljanu TEST01 granu i čist nezavisni POSTCHECK.
 
-Nova lokalna G.3 regresija: Node 44/44, interceptor i full-page Chromium 9/9, build 5/5. U Chromium-u je sa zadržanim heartbeat odgovorom potvrđeno da se prethodni editor uklanjao. Posle korekcije editor ostaje onemogućen na svom mestu, geometrija i mereni skrol ostaju isti i klik na blokirani SAVE ne šalje zahtev. Prošli su i UI14, prvi SAVE nakon konflikta, obnova prijave bez ponavljanja SAVE-a i izlaz iz režima izmene. Stvarni Alt+Tab i OPIS proveriti prema koraku 3.
+Nova lokalna G.3 regresija: Node 44/44, interceptor i full-page Chromium 9/9, build 5/5. U Chromium-u je sa zadržanim heartbeat odgovorom potvrđeno da se prethodni editor uklanjao. Posle korekcije editor ostaje onemogućen na svom mestu, geometrija i mereni skrol ostaju isti i klik na blokirani SAVE ne šalje zahtev. Prošli su i UI14, prvi SAVE nakon konflikta, obnova prijave bez ponavljanja SAVE-a i izlaz iz režima izmene. Stvarni Alt+Tab i OPIS bili su predviđeni korakom 3. Ishod je u završnom zapisu ispod.
 
 Lokalno izvršavanje Go testova za `cmd/api` i `repository/oraclerepo` bilo je BLOCKED zbog Windows Application Control-a. Ponoviti ta dva paketa na poslovnom računaru u okviru Go regresije.
+
+### G.3 — završni zapis praktične verifikacije, 15.12.2026.
+
+**Status G.3: ZAVRŠENA.** Prethodni plan i rezultati ostaju evidencija svojih ciklusa. Verifikovane verzije su frontend `cf891d83de3e21dacaf294266cebdacfc329325d` i backend `934788add03fff6758ba01095ec0a3cdce1b8c01`. Oba repozitorijuma ažurirana su fast-forward postupkom uz očuvan lokalni rad.
+
+| Provera | Rezultat i obuhvat |
+|---|---|
+| UI13 | **28/28 PASS.** Povratak iz TOAD-a bez klika i uz klik na OPIS, očuvanje lokalne izmene pri ponovnoj potvrdi zaključavanja, prvi SAVE i završetak režima izmene. Ranije pomeranje nije reprodukovano. Jedan klik poslao je SAVE sa HTTP 200, a RELEASE je zasebno potvrđen sa HTTP 204. Oracle je potvrdio izmenu OPIS-a stavke 1112016 i tačno jedan odgovarajući istorijski zapis. |
+| UI14 | **21/21 PASS**, DV. T1 24:01 → 24:00, T2 29:60 → 29:57, T3 35:24 → 35:12. Poruka je vidljiva bez odsecanja i pomeranja tabele ili okolnih elemenata. Nevažeći unos blokira SAVE. Korekcije trajanja nisu sačuvane. VN pokriće potiče iz provere 14.12.2026. i automatizovanih testova. |
+| UI15 | **6/6 PASS.** Svetla i tamna tema, širok i uzak prozor, pojavljivanje dugmeta za odbacivanje i promene statusnih poruka. |
+| Prvi SAVE posle konflikta | **9/9 PASS**, ZAM, julski T1. Prvobitni KOM2 bio je razmak, lokalna izmena 1, a simulirana Forms izmena 0. HTTP 409 prikazao je sve tri vrednosti. Odbijeni SAVE nije menjao DATIZM niti kreirao istoriju. Zadržavanje lokalne izmene nije poslalo zahtev. Prvi eksplicitni klik je uspeo, uz istoriju 0 → 1. Još dva kasnija čuvanja KOM2 bila su namerna i zasebno evidentirana. |
+| Backend regresija | Svi paketi PASS za `go test ./... -count=1`, uključujući `cmd/api` i `repository/oraclerepo`, uz isključen Oracle opt-in. Build, vet i diff check završili su kodom 0. LF/CRLF upozorenje za lokalni `go.mod` nije funkcionalni defekt. |
+
+Dostavljeni Console ispis pokazao je GET 401 pri obnovi autentifikacije i očekivani 409 kontrolisanog konflikta. U dostavljenom ispisu nisu uočene nove JavaScript greške. Broj zahteva za obnovu tokena nije nezavisno ponovo proveren. Ovi rezultati pokrivaju ciljanu G.3 regresiju.
+
+TEST02 je potvrđen iz verzije u repozitorijumu za jun i jul. TEST01 6.2.9 je direktno potvrđen read-only proverom neiskorišćenog izuzetka, a pozitivan CHECK_PURGE završio je bez promene inventara. Oba fixture-a su **CLEANED AND VERIFIED**. Oracle runbook sadrži arhivske manifeste i granice poređenja. E.3 čeka zasebno odobrenje.
