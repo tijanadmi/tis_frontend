@@ -1,0 +1,539 @@
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+
+export async function navigationScenarios({ t, send, evaluate, wait, click, control, port, base, conflict }) {
+  const scenario = async (name, run) => {
+    if (!process.env.PGI_SCENARIO || name.includes(process.env.PGI_SCENARIO)) await t.test(name, run);
+  };
+  const prep = "/mesecni/priprema";
+  const input = 'input[placeholder="HH:MM"]';
+  const start = '[data-action="start"]:enabled';
+  const save = '[data-action="save"]:enabled';
+  const logout = '[aria-label="Одјави се"]';
+  const day = 'a[href$="/dnevni"]';
+  const el = selector => "document.querySelector(" + JSON.stringify(selector) + ")";
+  const ready = selector => wait("Boolean(" + el(selector) + ")", selector);
+  const press = selector => evaluate(el(selector) + ".click()");
+  const at = path => wait("location.pathname === " + JSON.stringify(base + path), path);
+  const go = path => evaluate("void window.testRouter.navigate(" + JSON.stringify(path) + ")");
+  const choose = async label => {
+    const button = "[...document.querySelectorAll('button:enabled')].find(b => b.textContent.trim() === " +
+      JSON.stringify(label) + ")";
+    await wait("Boolean(" + button + ")", label);
+    await evaluate(button + ".click()");
+  };
+  const stay = () => choose("Остани");
+  const discard = () => choose("Одбаци измене и настави");
+  const accept = () => choose("Сачувај и настави");
+  const dialog = () => ready("dialog[open]");
+  const commands = () => control.calls.filter(x => /^(POST (release|izmene|logout)|GET logout-status)$/.test(x));
+  const reset = () => {
+    control.calls.length = 0;
+    control.network.length = 0;
+    control.jsPosts = 0;
+    control.resume = null;
+  };
+  function verifyLogout(label, expectedPosts, expectedProbes) {
+    const count = (list, op) => list.filter(value => value === op).length;
+    const physical = count(control.calls, "POST logout");
+    const cdp = count(control.network, "POST logout");
+    const probes = count(control.calls, "GET logout-status");
+    const renewals = count(control.calls, "POST renew_access");
+    t.diagnostic(label + " " + JSON.stringify({ js: control.jsPosts, cdp, physical, probes, renewals }));
+    assert.equal(control.jsPosts, expectedPosts);
+    assert.equal(cdp, expectedPosts);
+    assert.ok(physical >= expectedPosts);
+    assert.equal(probes, expectedProbes);
+    assert.equal(renewals, 0);
+    assert.equal(count(control.calls, "GET get_user_by_token"), 0);
+    assert.ok(control.calls.every(op => ["POST logout", "GET logout-status"].includes(op)), control.calls.join(","));
+  }
+  const check = async (fn) => {
+    for (let i = 0; i < 150 && !fn(); i++) await delay(40);
+    assert.ok(fn(), JSON.stringify(control.calls));
+  };
+  async function open(path = prep) {
+    await send("Page.navigate", { url: "http://127.0.0.1:" + port + base + path });
+    await ready(path === prep ? start : "main h1");
+  }
+  async function edit(dirty = true) {
+    await at(prep);
+    await ready(start);
+    reset();
+    await click(start);
+    await ready(input);
+    if (dirty) {
+      await click(input);
+      await evaluate(el(input) + ".select()");
+      await send("Input.insertText", { text: "01:30" });
+      await ready(save);
+    }
+  }
+  await send("Page.enable");
+  await send("Network.enable");
+  await send("Runtime.enable");
+  await send("Runtime.addBinding", { name: "reportPost" });
+  await send("Fetch.enable", { patterns: [{ urlPattern: "http://localhost:5100/*" }] });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    const originalFetch = window.fetch;
+    window.logoutPosts = 0;
+    window.fetch = function(url, options) {
+      if (String(url).endsWith("/users/logout") && options.method === "POST") {
+        window.logoutPosts++;
+        window.reportPost("post");
+      }
+      return originalFetch.apply(this, arguments);
+    };
+  ` });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 850, deviceScaleFactor: 1, mobile: false });
+
+  await scenario("A01 A02 direct URLs and fallback", async () => {
+    for (const path of ["/", "/dnevni", "/pogonski", ...["mesecni", "dnevni", "pogonski"]
+      .flatMap(group => [1, 2, 3, 4].map(i => "/" + group + "/t" + i)), prep]) {
+      await open(path);
+      await at(path);
+      await wait("window.testRouter?.state.matches.at(-1).route." +
+        (path === "/" ? "index === true" : "path === " + JSON.stringify(path.slice(1))), path);
+    }
+    await open("/unrecognized");
+    await wait("window.testRouter?.state.matches.at(-1).route.index && ['" + base + "', '" + base + "/'].includes(location.pathname)", "root redirect");
+  });
+  await open();
+  await scenario("A03 A04 A07 A10 A11 A16 sidebar, programmatic, portal and stay", async () => {
+    await press(day);
+    await at("/dnevni");
+    await go(prep);
+    await edit();
+    await go("/pogonski");
+    await dialog();
+    await stay();
+    for (const name of ["ТИС портал", "Почетни мени"]) {
+      await press('a[aria-label="' + name + '"]');
+      await dialog();
+      await stay();
+    }
+    await ready(save);
+    await press(day);
+    await dialog();
+    await press('a[aria-label="ТИС портал"]');
+    await press(logout);
+    assert.equal(await evaluate("document.querySelectorAll('dialog[open]').length"), 1);
+    assert.deepEqual(commands(), []);
+    await discard();
+    await at("/dnevni");
+    assert.deepEqual(commands(), ["POST release"]);
+  });
+  await scenario("A12 modified portal links and local period/point regression", async () => {
+    await go(prep);
+    await ready(start);
+    const month = 'label:has(option[value="12"]) select';
+    const year = 'input[inputmode="numeric"]';
+    const point = 'label:has(option[value="4"]):not(:has(option[value="5"])) select';
+    async function change(selector, value) {
+      await evaluate("(() => {const s=" + el(selector) + ";s.value='" + value + "';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    }
+    const next = await evaluate("Number(" + el(month) + ".value)%12+1");
+    await change(month, next);
+    await wait(el(month) + ".value === '" + next + "'", "month changed");
+    await click(year);
+    await evaluate(el(year) + ".select()");
+    await send("Input.insertText", { text: "2020" });
+    await evaluate(el(year) + ".blur()");
+    await wait(el(year) + ".value === '2020'", "year changed");
+    await edit();
+    const prevented = await evaluate(`(() => {
+      const blocked = [];
+      for (const a of document.querySelectorAll("aside > a")) {
+        for (const init of [{ctrlKey:true},{metaKey:true},{shiftKey:true},{button:1}]) {
+          document.addEventListener("click", e => {
+            blocked.push(e.defaultPrevented);
+            e.preventDefault();
+          }, {once:true});
+          a.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true,...init}));
+        }
+      }
+      return blocked;
+    })()`);
+    assert.deepEqual(prevented, Array(8).fill(false));
+    await change(point, 2);
+    await stay();
+    await ready(save);
+    assert.equal(await evaluate(el(point) + ".value"), "1");
+    await change(point, 2);
+    await discard();
+    await wait(el(point) + ".value === '2'", "point changed");
+    assert.deepEqual(commands(), []);
+    await press(day);
+    await at("/dnevni");
+    assert.deepEqual(commands(), ["POST release"]);
+  });
+  await scenario("A05 A06 A08 A09 A15 first POP survives later POPs", async () => {
+    await go(prep);
+    await ready(start);
+    await go("/pogonski?mrcId=9");
+    await at("/pogonski");
+    await ready("main h1");
+    await evaluate("history.back()");
+    await edit();
+    const idx = await evaluate("history.state.idx");
+    await evaluate("history.back()");
+    await dialog();
+    await at(prep);
+    await stay();
+    await wait("!document.querySelector('dialog[open]')", "reset blocker");
+    await ready(save);
+    await evaluate("history.forward()");
+    await dialog();
+    await at(prep);
+    await evaluate("history.back()");
+    await delay(300);
+    await at(prep);
+    await discard();
+    await at("/pogonski");
+    assert.equal(await evaluate("history.state.idx"), idx + 1);
+    assert.deepEqual(commands(), ["POST release"]);
+  });
+  await scenario("A13 A20 clean exit waits for RELEASE", async () => {
+    await go(prep);
+    await edit(false);
+    control.hold = "POST release";
+    await press(day);
+    await check(() => control.resume);
+    await go("/pogonski");
+    await at(prep);
+    control.resume();
+    await at("/dnevni");
+    assert.deepEqual(commands(), ["POST release"]);
+  });
+  await scenario("A14 A17 SAVE before RELEASE, no replay", async () => {
+    for (const alreadySaving of [false, true]) {
+      await go(prep);
+      await edit();
+      control.hold = "POST izmene";
+      if (alreadySaving) await press(save);
+      else { await press(day); await accept(); }
+      await check(() => control.resume);
+      await press(day);
+      await at(prep);
+      assert.deepEqual(commands(), ["POST izmene"]);
+      control.resume();
+      await at("/dnevni");
+      assert.deepEqual(commands(), ["POST izmene", "POST release"]);
+    }
+  });
+  await scenario("A25 pending ACQUIRE", async () => {
+    await go(prep);
+    await ready(start);
+    reset();
+    control.delayAcquire = true;
+    await press(start);
+    await check(() => control.resume);
+    await press(day);
+    await at(prep);
+    control.delayAcquire = false;
+    control.resume();
+    await at("/dnevni");
+    assert.deepEqual(commands(), ["POST release"]);
+  });
+  await scenario("A18 conflict keeps destination and requires explicit SAVE", async () => {
+    await go(prep);
+    await edit();
+    const now = new Date();
+    const prior = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    conflict({ kljuc: { datizv: prior.getFullYear() + "-" + String(prior.getMonth()+1).padStart(2,"0") + "-01T00:00:00",
+      id_s_tipd: 1, id1: "91" }, id_pi_dd: "9999999999999999999", polje: "trajanje" });
+    await press(day);
+    await accept();
+    await choose("ЗАДРЖИ МОЈУ ИЗМЕНУ");
+    await ready(save);
+    assert.deepEqual(commands(), ["POST izmene"]);
+    await accept();
+    await at("/dnevni");
+    assert.deepEqual(commands(), ["POST izmene", "POST izmene", "POST release"]);
+  });
+  await scenario("A19 unknown SAVE blocks logout", async () => {
+    await go(prep);
+    await edit();
+    control.unknown = true;
+    await press(day);
+    await accept();
+    await ready("[data-conflict]");
+    await press(logout);
+    await at(prep);
+    assert.deepEqual(commands(), ["POST izmene"]);
+    control.unknown = false;
+    await choose("Одбаци нацрт и прихвати тренутне податке");
+    await at("/dnevni");
+    assert.deepEqual(commands(), ["POST izmene", "POST release"]);
+  });
+  await scenario("A21 A22 unconfirmed release, read-only retry and explicit departure", async () => {
+    control.failRelease = true;
+    for (const recheck of [true, false]) {
+      await go(prep);
+      await edit(false);
+      await press(day);
+      await dialog();
+      await choose(recheck ? "Провери поново" : "Напусти страницу");
+      await at("/dnevni");
+      assert.deepEqual(commands(), ["POST release"]);
+    }
+    control.failRelease = false;
+  });
+  await scenario("K04 local and external decisions have one owner, REV03 release retry", async () => {
+    const month = 'label:has(option[value="12"]) select';
+    const year = 'input[inputmode="numeric"]';
+    const point = 'label:has(option[value="4"]):not(:has(option[value="5"])) select';
+    const portal = 'a[aria-label="ТИС портал"]';
+    const change = (selector, value) => evaluate("(() => { const s=" + el(selector) +
+      ";s.value='" + value + "';s.dispatchEvent(new Event('change',{bubbles:true})) })()");
+    const position = () => evaluate("[location.href, history.state.idx, history.length]");
+    const oneDialog = async () => {
+      await dialog();
+      assert.equal(await evaluate("document.querySelectorAll('dialog[open]').length"), 1);
+    };
+    await go("/dnevni?mrcId=9");
+    await at("/dnevni");
+    await go(prep);
+    await ready(start);
+    await go("/pogonski?mrcId=9");
+    await at("/pogonski");
+    await evaluate("history.back()");
+    await edit();
+    const original = await position();
+    const initial = await evaluate(el(month) + ".value");
+    const next = Number(initial) % 12 + 1;
+    await change(month, next);
+    await oneDialog();
+    await evaluate("history.back()");
+    await delay(250);
+    await go("/pogonski");
+    await press(logout);
+    await press(day);
+    await change(point, 2);
+    await oneDialog();
+    await accept();
+    await ready(start);
+    await delay(180);
+    assert.deepEqual(await position(), original);
+    assert.deepEqual(commands(), ["POST izmene", "POST release"]);
+    assert.equal(await evaluate(el(month) + ".value"), String(next));
+    assert.equal(await evaluate(el(point) + ".value"), "1");
+
+    await edit();
+    await click(year);
+    await evaluate(el(year) + ".select()");
+    await send("Input.insertText", { text: "2020" });
+    await evaluate(el(year) + ".blur()");
+    await oneDialog();
+    await evaluate("history.forward()");
+    await delay(250);
+    await press(logout);
+    await discard();
+    await ready(start);
+    assert.deepEqual(await position(), original);
+    assert.equal(await evaluate(el(year) + ".value"), "2020");
+    assert.deepEqual(commands(), ["POST release"]);
+
+    await edit();
+    await change(point, 2);
+    await oneDialog();
+    await press(portal);
+    await press(logout);
+    await stay();
+    await ready(save);
+    assert.equal(await evaluate(el(point) + ".value"), "1");
+    assert.deepEqual(await position(), original);
+    assert.deepEqual(commands(), []);
+
+    for (const first of [day, logout, "back"]) {
+      if (first === "back") await evaluate("history.back()");
+      else await press(first);
+      await oneDialog();
+      await change(first === "back" ? point : month, first === "back" ? 2 : initial);
+      await delay(180);
+      await oneDialog();
+      await stay();
+      await ready(save);
+      assert.deepEqual(await position(), original);
+      assert.equal(await evaluate(el(month) + ".value"), String(next));
+      assert.equal(await evaluate(el(point) + ".value"), "1");
+      assert.deepEqual(commands(), []);
+    }
+
+    control.unknown = true;
+    await change(month, initial);
+    await accept();
+    await ready("[data-conflict]");
+    await go("/pogonski");
+    await press(logout);
+    await oneDialog();
+    assert.deepEqual(commands(), ["POST izmene"]);
+    control.unknown = false;
+    control.failRelease = true;
+    await choose("Одбаци нацрт и прихвати тренутне податке");
+    await check(() => commands().length === 2);
+    await ready('[data-action="finish"]:enabled');
+    assert.deepEqual(await position(), original);
+    assert.equal(await evaluate(el(month) + ".value"), String(next));
+    assert.deepEqual(commands(), ["POST izmene", "POST release"]);
+    await press(day);
+    await oneDialog();
+    await change(month, initial);
+    await stay();
+    control.failRelease = false;
+    await press('[data-action="finish"]');
+    await ready(start);
+    assert.deepEqual(await position(), original);
+    assert.deepEqual(commands(), ["POST izmene", "POST release", "POST release"]);
+    await press(day);
+    await at("/dnevni");
+  });
+  await scenario("A26 A27 A28 A29 A30 A32 A35 logout and status probe", async () => {
+    for (const dirty of [true, false]) {
+      await open();
+      reset();
+      if (dirty) {
+        await edit();
+        control.failRelease = true;
+      }
+      await evaluate(el(logout) + ".click();" + el(logout) + "?.click()");
+      if (dirty) {
+        await discard();
+        await choose("Настави одјаву");
+      }
+      await wait("document.body.textContent.includes('Провери исход одјаве')", "probe");
+      assert.equal(await evaluate("!!document.querySelector('[data-monthly-preparation]')"), false);
+      await choose("Провери исход одјаве");
+      await check(() => commands().at(-2) === "GET logout-status");
+      assert.deepEqual(commands(), [...(dirty ? ["POST release"] : []), "POST logout", "GET logout-status", "GET logout-status"]);
+      assert.equal(control.calls.slice(control.calls.indexOf("POST logout")).includes("POST renew_access"), false);
+      assert.equal(control.prompts, 0);
+    }
+  });
+  await scenario("A29 abrupt socket loss before headers", async () => {
+    await open();
+    reset();
+    control.socketLoss = true;
+    await press(logout);
+    await wait("document.body.textContent.includes('Провери исход одјаве')", "probe after lost response");
+    control.socketLoss = false;
+    const calls = await evaluate("window.logoutPosts");
+    verifyLogout("A29 loss before every header", 1, 1);
+    assert.equal(calls, 1);
+    assert.equal(commands().filter(op => op === "GET logout-status").length, 1);
+    assert.equal(await evaluate("document.querySelectorAll('dialog[open], [data-monthly-preparation], .tsqd-parent-container').length"), 0);
+  });
+  await scenario("K02 A29.1 normal logout with different cookie combinations", async () => {
+    const url = "http://127.0.0.1:" + port + "/mock";
+    for (const [label, names] of [["valid", ["access_token","refresh_token"]],
+      ["expired", ["access_token","refresh_token"]], ["refresh only", ["refresh_token"]],
+      ["access only", ["access_token"]], ["absent", []]]) {
+      await open();
+      for (const name of names) {
+        await send("Network.setCookie", { url, name, value: name === "access_token" ? label.replace(" ", "-") : "synthetic",
+          httpOnly: true, path: "/mock" });
+      }
+      control.success = true;
+      reset();
+      await press(logout);
+      await wait("location.pathname === '/login'", label);
+      assert.deepEqual(control.cookies, names);
+      verifyLogout(label, 1, 0);
+      control.success = false;
+    }
+  });
+  await scenario("A29.2 A29.3 first loss, signed_out, session_present and explicit retry", async () => {
+    for (const mode of ["first", "signed_out", "session_present"]) {
+      await open();
+      control.firstLoss = mode === "first";
+      control.logoutStatus = mode === "session_present" ? mode : "signed_out";
+      reset();
+      await press(logout);
+      if (mode === "session_present") {
+        await wait("document.body.textContent.includes('Поново покрени одјаву')", "explicit retry");
+        verifyLogout("after headers", 1, 1);
+        control.success = true;
+        await choose("Поново покрени одјаву");
+      }
+      await wait("location.pathname === '/login'", mode);
+      const probes = mode === "first" && commands().length > 1 && commands().at(-1) === "POST logout" ? 0 : 1;
+      verifyLogout(mode, mode === "session_present" ? 2 : 1, probes);
+      control.success = false;
+      control.logoutStatus = undefined;
+    }
+  });
+  await scenario("K03 A29.5 terminal cache and developer tools", async () => {
+    control.failRelease = false;
+    await open();
+    await edit();
+    await press(logout);
+    await dialog();
+    await stay();
+    await ready(save);
+    assert.ok(await evaluate("window.testClient.getQueryCache().getAll().length > 0"));
+    assert.deepEqual(commands(), []);
+    if (!await evaluate("document.querySelector('.tsqd-parent-container')?.innerText.includes('priprema')")) await press(".tsqd-parent-container button");
+    await wait("document.querySelector('.tsqd-parent-container')?.innerText.includes('priprema')", "open Devtools");
+    await evaluate(`(() => {
+      window.delayed = [];
+      for (const key of ["success","failure"]) {
+        window.testClient.fetchQuery({ queryKey: ["pgi", key], retry: false,
+          queryFn: ({signal}) => new Promise((resolve,reject) => {
+            window.delayed.push({signal, resolve, reject});
+          })
+        }).catch(()=>{});
+      }
+    })()`);
+    assert.equal(await evaluate("window.testClient.isFetching() >= 2"), true);
+    await press(logout);
+    await discard();
+    await wait("document.body.textContent.includes('Провери исход одјаве')", "unconfirmed");
+    assert.equal(await evaluate("window.delayed.every(q => q.signal.aborted)"), true);
+    const clean = "window.testClient.getQueryCache().getAll().length === 0 && " +
+      "!document.querySelector('dialog, [data-monthly-preparation], .tsqd-parent-container')";
+    assert.ok(await evaluate(clean));
+    await evaluate("window.delayed[0].resolve({private:true});window.delayed[1].reject(Error());window.dispatchEvent(new Event('focus'))");
+    await delay(250);
+    assert.ok(await evaluate(clean));
+    await choose("Провери исход одјаве");
+    await check(() => commands().at(-2) === "GET logout-status");
+    assert.deepEqual(commands(), ["POST release","POST logout","GET logout-status","GET logout-status"]);
+    assert.ok(await evaluate(clean));
+  });
+  await scenario("A35 portal and successful logout navigate without a second warning", async () => {
+    control.failRelease = false;
+    control.success = true;
+    for (const signingOut of [false, true]) {
+      await open();
+      await edit();
+      await press(signingOut ? logout : 'a[aria-label="Почетни мени"]');
+      await discard();
+      await wait("location.href === 'http://localhost:5100/" + (signingOut ? "login" : "") + "'", "portal URL");
+      assert.deepEqual(commands(), signingOut ? ["POST release", "POST logout"] : ["POST release"]);
+      assert.equal(control.prompts, 0);
+    }
+    control.success = false;
+  });
+  await scenario("A36 shared layout without PGI handlers preserves default logout", async () => {
+    control.shared = true;
+    reset();
+    await send("Page.navigate", { url: "http://127.0.0.1:" + port + base + prep + "?shared" });
+    await ready("header li:last-child button");
+    assert.equal(await evaluate("document.querySelector('aside a').href"), "http://localhost:5100/");
+    await press("header li:last-child button");
+    await check(() => commands().length === 2);
+    assert.deepEqual(commands(), ["POST logout", "POST logout"]);
+    assert.equal(control.calls.filter(op => op === "POST renew_access").length, 1);
+    control.shared = false;
+  });
+  await scenario("A33 A34 native reload and close warning without RELEASE", async () => {
+    await open();
+    await edit();
+    await send("Page.reload");
+    await check(() => control.prompts === 1);
+    await ready(save);
+    await send("Page.close");
+    await check(() => control.prompts === 2);
+    assert.deepEqual(commands(), []);
+  });
+}

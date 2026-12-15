@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { coordinator } from "../navigation";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import styled, { createGlobalStyle } from "styled-components";
 import Heading from "@tis/ui/Heading";
 import Button from "@tis/ui/Button";
@@ -10,7 +11,7 @@ import MonthlyPreparationControls, {
 import toast from "react-hot-toast";
 import MonthlyPreparationTable from "../features/monthlyPreparation/MonthlyPreparationTable";
 import MonthlyPreparationEditToolbar from "../features/monthlyPreparation/MonthlyPreparationEditToolbar";
-import MonthlyPreparationConflictDialog, { MonthlyPreparationDiscardDialog, MonthlyPreparationLeaveDialog } from "../features/monthlyPreparation/MonthlyPreparationConflictDialog";
+import MonthlyPreparationConflictDialog, { MonthlyPreparationDiscardDialog, MonthlyPreparationLeaveDialog, ReleaseWarning } from "../features/monthlyPreparation/MonthlyPreparationConflictDialog";
 import { getMonthlyPreparation } from "../services/apiMMPreparation";
 import { usePreparationEditSession } from "../features/monthlyPreparation/usePreparationEditSession";
 import MonthlyPreparationDetails, { MonthlyPreparationCommissionDecisions } from "../features/monthlyPreparation/MonthlyPreparationDetails";
@@ -335,12 +336,8 @@ export default function MonthlyPreparation() {
   const [local, setLocal] = useState({ draft: null, error: false });
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState(null);
-  const [leaveAction, setLeaveAction] = useState(null);
-  const pendingLeave = useRef(null);
-  function changeLeaveAction(action) {
-    pendingLeave.current = action;
-    setLeaveAction(action);
-  }
+  const intent = useSyncExternalStore(coordinator.subscribe, coordinator.current);
+  const localAction = intent?.action;
   const [discardOpen, setDiscardOpen] = useState(false);
   const [checkingRecoveredDraft, setCheckingRecoveredDraft] = useState(false);
   const [resolution, setResolution] = useState(null);
@@ -391,15 +388,34 @@ export default function MonthlyPreparation() {
   const projectedEvents = useMemo(() => data && projectPreparationDraft(data.dogadjaji,
     draftMatches ? local.draft : null, lov.data?.vrste), [data, draftMatches, local.draft, lov.data]);
 
-  useEffect(() => {
-    if (!hasDraft && !saving) return;
+  const unknownSave = resolution?.kind === "unknown";
+  const leaveAction = hasDraft && !discardOpen ? intent : null;
+  const phase = editSession.phase;
+  const finish = editSession.finish;
+
+  // Remove the native warning before committing a resolved document transition.
+  // New drafts immediately re-arm it, including after a canceled transition.
+  useLayoutEffect(() => {
+    if (!hasDraft && !saving && !unknownSave) return;
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [hasDraft, saving]);
+  }, [hasDraft, saving, unknownSave]);
+
+  useEffect(() => {
+    if (!intent || coordinator.current() !== intent || hasDraft || saving || resolution ||
+        discardOpen || localAction || actionInFlight.current) return;
+    if (phase === "review") coordinator.complete(intent);
+    else if (["editing", "verifying", "lost"].includes(phase)) void finish(false);
+  }, [intent, hasDraft, saving, resolution, discardOpen, localAction, phase, finish]);
+
+  function stay() {
+    if (actionInFlight.current) return;
+    coordinator.cancel(intent);
+  }
 
   useEffect(() => () => { recoveryRevision.current++; }, []);
 
@@ -479,17 +495,18 @@ export default function MonthlyPreparation() {
   }
 
   function discardDraft() {
-    if (actionInFlight.current || resolution?.kind === "unknown") return;
+    if (intent || actionInFlight.current || resolution?.kind === "unknown") return;
     if (hasDraft) setDiscardOpen(true);
   }
 
-  async function continueWith(action) {
+  const canChangePeriod = editSession.canChangePeriod;
+  const continueWith = useCallback(async (action) => {
     if (continuationInFlight.current) return false;
     continuationInFlight.current = true;
     try {
       const changesPoint = action.kind === "field" && action.field === "tipd";
-      if (!changesPoint && (action.kind === "finish" || !editSession.canChangePeriod())) {
-        const released = await editSession.finish(false);
+      if (!changesPoint && (action.kind === "finish" || !canChangePeriod())) {
+        const released = await finish(false);
         if (!released) return false;
       }
       if (action.kind === "field") setPeriod((current) => ({ ...current, [action.field]: action.value }));
@@ -497,33 +514,34 @@ export default function MonthlyPreparation() {
     } finally {
       continuationInFlight.current = false;
     }
-  }
+  }, [canChangePeriod, finish]);
 
   function requestAction(action) {
-    if (pendingLeave.current || actionInFlight.current || continuationInFlight.current || resolution?.kind === "unknown") return false;
-    if (hasDraft) {
-      changeLeaveAction(action);
-      return false;
-    }
-    void continueWith(action);
+    if (coordinator.current() || actionInFlight.current || continuationInFlight.current || resolution?.kind === "unknown") return false;
+    coordinator.requestLocal(action);
     return false;
   }
+
+  // Keep the same reservation through SAVE, recovery and the local continuation.
+  // Reset a rejected router transition instead of replaying it after the change.
+  useEffect(() => {
+    if (!localAction || intent !== coordinator.current() || hasDraft || saving || resolution ||
+        continuationInFlight.current || actionInFlight.current) return;
+    void continueWith(localAction).finally(() => coordinator.cancel(intent));
+  }, [intent, localAction, hasDraft, saving, resolution, continueWith]);
 
   function changePeriod(field, value) {
     if (value === period[field]) return true;
     return requestAction({ kind: "field", field, value });
   }
 
-  async function discardAndContinue() {
+  function discardAndContinue() {
     if (!leaveAction || actionInFlight.current || resolution?.kind === "unknown") return;
-    const action = leaveAction;
-    changeLeaveAction(null);
     clearLocal();
     setSaveNotice(null);
-    await continueWith(action);
   }
 
-  async function saveChanges(action = null) {
+  async function saveChanges() {
     if (!canSave || !editSession.canEditNow() || actionInFlight.current || continuationInFlight.current) return;
     const submitted = local.draft;
     if (validatePreparationDraft(submitted) || blockedBatches.current.has(preparationDraftFingerprint(submitted))) return;
@@ -540,10 +558,6 @@ export default function MonthlyPreparation() {
       if (!outcome) return;
       const { result, refreshed } = outcome;
       setSaveNotice({ result, refreshed });
-      if (action) {
-        changeLeaveAction(null);
-        await continueWith(action);
-      }
     } catch (error) {
       if (error?.outcomeUnknown) {
         blockedBatches.current.add(preparationDraftFingerprint(submitted));
@@ -613,9 +627,25 @@ export default function MonthlyPreparation() {
         setSaveNotice(null);
         setDiscardOpen(false);
       }} />}
-      {leaveAction && !resolution && <MonthlyPreparationLeaveDialog canSave={canSave} saving={saving}
-        onSave={() => void saveChanges(leaveAction)} onDiscard={() => void discardAndContinue()}
-        onStay={() => changeLeaveAction(null)} />}
+      {intent && !localAction && !saving && !resolution && !hasDraft && phase === "release_unconfirmed" &&
+        <ReleaseWarning logout={intent.kind === "logout"} onStay={stay} onCheck={editSession.checkRelease}
+          onLeave={() => {
+            if (coordinator.current() === intent) editSession.abandon({
+              confirmed: true, hasDraft, unknownSave, saving: saving || actionInFlight.current,
+            });
+          }} />}
+      {intent && !localAction && !resolution && !hasDraft && ["uncertain", "acquire_unknown"].includes(phase) &&
+        <Notice role="status">Одлазак чека проверу закључавања.
+          <Button onClick={editSession.recheck}>Провери поново</Button>
+          <Button onClick={stay}>Остани</Button>
+        </Notice>}
+      {intent && resolution && !recoveryOpen &&
+        <Notice role="status">Одлазак чека разрешење измена.
+          <Button onClick={stay}>Остани</Button>
+        </Notice>}
+      {leaveAction && !resolution && (!saving || localAction) && <MonthlyPreparationLeaveDialog canSave={canSave} saving={saving}
+        onSave={() => void saveChanges()} onDiscard={() => void discardAndContinue()}
+        onStay={stay} />}
       {resolution && recoveryOpen && <MonthlyPreparationConflictDialog resolution={resolution}
         events={recoveryRead?.events} eventTypes={lov.data?.vrste ?? []} loading={recoveryRead?.loading}
         readError={recoveryRead?.error} canResolve={canResolve}

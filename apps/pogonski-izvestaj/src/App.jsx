@@ -1,4 +1,12 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { portalUrl } from "@tis/config/urls";
+import { AppUtilities } from "@tis/ui/AppProviders";
+import { stopRefreshForLogout } from "@tis/api-client/apiFetch";
+import Button from "@tis/ui/Button";
+import { createPgiLogout } from "./services/pgiLogout";
+import { coordinator, portalClick } from "./navigation";
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider, useBlocker, useMatch } from "react-router-dom";
 import ProtectedRoute from "@tis/ui/ProtectedRoute";
 import WorkspaceLayout from "@tis/ui/WorkspaceLayout";
 import Dashboard from "./pages/Dashboard";
@@ -16,12 +24,78 @@ const navigation=[
   {to:"/dnevni",label:"Дневни извештај",icon:<MdToday />},
   {to:"/pogonski",label:"Погонски извештај",icon:<MdSyncProblem />}
 ];
-export default function App(){return <BrowserRouter basename="/pogonski-izvestaj"><Routes>
-  <Route element={<ProtectedRoute><WorkspaceLayout navigation={navigation}/></ProtectedRoute>}>
+function Workspace() {
+  const preparation = useMatch("/mesecni/priprema");
+  const intent = useSyncExternalStore(coordinator.subscribe, coordinator.current);
+  const client = useQueryClient();
+  const [status, setStatus] = useState("idle");
+  const renewal = useRef(null);
+  function beginLogout() {
+    renewal.current = stopRefreshForLogout();
+    setStatus("preparing");
+  }
+  const [logout] = useState(() => createPgiLogout({
+    base: import.meta.env.VITE_BACKEND_URL,
+    stopRefresh: () => renewal.current,
+    publish: setStatus,
+    signedOut() {
+      client.clear();
+      window.location.replace(portalUrl("/login"));
+    },
+  }));
+  useBlocker(Boolean(preparation || intent || status !== "idle"));
+  useEffect(() => {
+    if (!preparation && intent) coordinator.complete(intent);
+  }, [intent, preparation]);
+
+  // The business tree (including Devtools) has unmounted before this effect.
+  // No mounted observers can refetch while cancellation and eviction run.
+  useEffect(() => {
+    if (status !== "preparing") return;
+    void client.cancelQueries().then(() => {
+      client.clear();
+      return logout.start();
+    });
+  }, [client, logout, status]);
+
+  if (status !== "idle") {
+    const pending = status === "preparing" || status === "sending" || status === "checking";
+    return <main role="status" style={{ padding: "4rem" }}>
+      {pending ? <h2>Провера одјаве…</h2> : <>
+        <h2>Одјава није потврђена</h2>
+        {status === "waiting" && <p>Чека се завршетак претходне обнове пријаве. Захтев за одјаву још није послат.</p>}
+        {status.startsWith("uncertain") && <p>Исход обнове пријаве није познат. Провера колачића не може да потврди завршетак обнове. Затворите све ТИС картице и проверите стање пријаве на порталу.</p>}
+        {status === "uncertain_absent" && <p>У последњој провери нису примљени колачићи сесије.</p>}
+        <p>{status === "present" || status === "uncertain_present" ? "Колачић сесије је и даље присутан." :
+          "Није могуће утврдити да ли је одјава завршена."}</p>
+        <p>Поновна провера неће поново послати захтев за одјаву.</p>
+        <Button onClick={logout.check}>Провери исход одјаве</Button>
+        {status === "present" && <Button onClick={logout.start}>Поново покрени одјаву</Button>}
+      </>}
+    </main>;
+  }
+  function onPortal(event) {
+    if (!portalClick(event)) return;
+    event.preventDefault();
+    const url = event.currentTarget.href;
+    coordinator.request("portal", () => window.location.assign(url));
+  }
+  return <><AppUtilities /><ProtectedRoute><WorkspaceLayout navigation={navigation} onPortal={onPortal}
+    onLogout={() => coordinator.request("logout", beginLogout)} /></ProtectedRoute></>;
+}
+
+const router = createBrowserRouter(createRoutesFromElements(<>
+  <Route element={<Workspace />}>
     <Route index element={<Dashboard/>}/><Route path="dnevni" element={<DashboardDay/>}/><Route path="pogonski" element={<DashboardPI/>}/>
     <Route path="mesecni/priprema" element={<MonthlyPreparation/>}/>
     <Route path="mesecni/t1" element={<MonthT1/>}/><Route path="mesecni/t2" element={<MonthT2/>}/><Route path="mesecni/t3" element={<MonthT3/>}/><Route path="mesecni/t4" element={<MonthT4/>}/>
     <Route path="dnevni/t1" element={<DayT1/>}/><Route path="dnevni/t2" element={<DayT2/>}/><Route path="dnevni/t3" element={<DayT3/>}/><Route path="dnevni/t4" element={<DayT4/>}/>
     <Route path="pogonski/t1" element={<PIT1/>}/><Route path="pogonski/t2" element={<PIT2/>}/><Route path="pogonski/t3" element={<PIT3/>}/><Route path="pogonski/t4" element={<PIT4/>}/>
   </Route><Route path="*" element={<Navigate replace to="/"/>}/>
-  </Routes></BrowserRouter>;}
+  </>), { basename: "/pogonski-izvestaj" });
+
+router.subscribe(state => coordinator.observe(state));
+
+export default function App() {
+  return <RouterProvider router={router} />;
+}

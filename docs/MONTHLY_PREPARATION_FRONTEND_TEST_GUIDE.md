@@ -375,3 +375,108 @@ Lokalno izvršavanje Go testova za `cmd/api` i `repository/oraclerepo` bilo je B
 Dostavljeni Console ispis pokazao je GET 401 pri obnovi autentifikacije i očekivani 409 kontrolisanog konflikta. U dostavljenom ispisu nisu uočene nove JavaScript greške. Broj zahteva za obnovu tokena nije nezavisno ponovo proveren. Ovi rezultati pokrivaju ciljanu G.3 regresiju.
 
 TEST02 je potvrđen iz verzije u repozitorijumu za jun i jul. TEST01 6.2.9 je direktno potvrđen read-only proverom neiskorišćenog izuzetka, a pozitivan CHECK_PURGE završio je bez promene inventara. Oba fixture-a su **CLEANED AND VERIFIED**. Oracle runbook sadrži arhivske manifeste i granice poređenja. E.3 čeka zasebno odobrenje.
+
+## E.3.3.A – Navigaciona zaštita PGI
+
+Istorijski rezultat pre A.1 i A.2. Aktuelni kriterijumi i rezultati su u odeljku [E.3.3.A.2](#e33a2).
+
+Lokalni rezultat 15.12.2026. na Node 24.19.0 i Chrome 158.0.8127.108. Polazni frontend je `ead17b100f3dad0612b6d8a61b25cd75efc9b9ad`, backend `3435b8b2b7bc3a0c636bf58b9fd4f8f1ff2560f9`. Vite i CDP koriste stvarnu PGI aplikaciju i lokalne simulirane API odgovore. Portal se presreće u CDP. Nije potrebna Oracle konekcija.
+
+Iz korena frontend repozitorijuma u PowerShell-u
+
+```powershell
+$env:PGI_TEST_BROWSER = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+$p = "apps/pogonski-izvestaj/src"
+$d = "$p/features/monthlyPreparation"
+$u = "tools/preparation-interceptor/monthlyPreparationUI.browser.test.mjs"
+node --test "$d/preparationDraft.test.js" "$d/preparationEditSession.test.js" "$p/services/preparationMutationTransport.test.js" "$p/services/pgiLogout.test.js" "$p/pgiNavigationCoordinator.test.js" packages/api-client/src/apiFetch.test.js tools/preparation-interceptor/browser.test.mjs tools/preparation-interceptor/interceptor.test.mjs
+node --test $u
+npm.cmd run build
+git diff --check
+```
+
+Bez PGI_TEST_BROWSER browser testovi se preskaču. Za punu matricu ostaviti PGI_SCENARIO nepodešen. Opcioni filter PGI_SCENARIO=A29 bira scenarije sa tom oznakom.
+
+- PASS 58/58 u prvoj grupi uključujući postojeće testove draft-a, kontrolera, transporta, apiFetch, interceptora i stvarnih Chromium prekida.
+- PASS za postojeći full-page G.3 test kroz šest kombinacija širine, teme, komisije i tačke. Obuhvata prvi klik na SAVE, validaciju bez pomeranja, fokus, lease, dugmad i konflikt.
+- Nova navigaciona grupa ima 14/15 uspešnih podtestova. Komanda za celu stranicu izlazi sa kodom 1 zbog A29. Node prijavljuje i neuspeh roditeljske grupe.
+- PASS za produkcijski build svih pet aplikacija i git diff --check.
+
+| ID | Status | Dokaz |
+|---|---|---|
+| A01 | PASS | Direktno otvoreno svih 16 putanja, provereni URL, prikaz i odgovarajuća ruta. |
+| A02 | PASS | Nepoznata putanja završava na indeksu ispod basename-a. |
+| A03 | PASS | Sidebar iz pregleda otvara dnevni izveštaj. |
+| A04 | PASS | Sa draft-om otvoren jedan dialog. |
+| A05 | PASS | Back uz draft vraća URL pripreme i otvara izbor. |
+| A06 | PASS | Forward uz draft ostaje na pripremi do odluke. |
+| A07 | PASS | Programski router.navigate otvara isti dijalog. |
+| A08 | PASS | Ostani posle Back čuva URL i omogućen SAVE. |
+| A09 | PASS | Forward pa Back vodi prvom cilju, history indeks raste za jedan. |
+| A10 | PASS | Sidebar pa portal i logout završavaju samo na prvom cilju, jedan RELEASE. |
+| A11 | PASS | Oba portal linka otvaraju dijalog. |
+| A12 | PASS | Osam modifikovanih klikova na oba linka bez preventDefault iz PGI, bez RELEASE-a. Provereni i mesec, godina, ostanak i promena tačke. |
+| A13 | PASS | Čista sesija ostaje na pripremi do odgovora na RELEASE. |
+| A14 | PASS | Jedan SAVE pa jedan RELEASE pre dnevnog izveštaja. |
+| A15 | PASS | Odbacivanje nastavlja POP uz jedan RELEASE bez SAVE-a. |
+| A16 | PASS | Ostani zadržava editor i mogućnost čuvanja. |
+| A17 | PASS | Navigacija tokom odloženog SAVE-a ne šalje drugi SAVE. |
+| A18 | PASS | Posle zadržavanja konfliktne izmene ostaje jedan SAVE do eksplicitnog novog čuvanja. |
+| A19 | PASS | Nepoznat SAVE i pokušaj odjave ne šalju RELEASE ili logout pre odluke. |
+| A20 | PASS | Drugi zahtev za navigaciju tokom odloženog RELEASE-a ne menja cilj i ne duplira mutaciju. |
+| A21 | PASS | Upozorenje i ponovna provera posle neuspeha, ukupno jedan RELEASE. |
+| A22 | PASS | Eksplicitno napuštanje nastavlja prvobitni cilj i uklanja lokalnu sesiju. |
+| A23 | PASS | Kontroler odbija napuštanje sa draft-om, nepoznatim SAVE-om, aktivnom mutacijom ili bez potvrde. |
+| A24 | PASS | Zakasneli heartbeat i 600 s simuliranog vremena ne vraćaju lease. |
+| A25 | PASS | Odlazak čeka odloženi ACQUIRE pa šalje jedan RELEASE. |
+| A26 | PASS | Čista odjava uz prekinuto telo odgovora šalje jedan POST. Granica HTTP transporta izdvojena u A29. |
+| A27 | PASS | Odjava sa draft-om prolazi kroz odluku i RELEASE. |
+| A28 | PASS | Nastavak odjave tek posle potvrde upozorenja. |
+| A29 | FAIL | Prekid tela odgovora prolazi. Kod prekida pre zaglavlja jedan JS poziv proizvodi sedam HTTP POST zahteva u simulaciji. |
+| A30 | PASS | Ponovna provera šalje samo GET, bez obnove i prikaza poslovnog sadržaja. |
+| A31 | PASS | Odložena obnova završava pre POST-a, zakasneli 401 ne pokreće obnovu. Nepouzdana obnova ne potvrđuje odjavu. |
+| A32 | PASS | Dvostruki klik daje jedan POST u scenariju prekida tela odgovora. |
+| A33 | PASS | Page.reload izaziva native upozorenje, odbijanje ostavlja SAVE dostupan. |
+| A34 | PASS | Page.close izaziva upozorenje bez RELEASE-a. Zatvaranje je otkazano u testu. |
+| A35 | PASS | Odobreni portal i potvrđena odjava stižu na očekivane adrese bez dodatnog upozorenja. |
+| A36 | PASS | Zajednički layout bez PGI handlera zadržava portal href i podrazumevani refresh i replay nakon 401. Ostale aplikacije proverene buildom. |
+
+### Istorijski nalaz A29 pre promene kriterijuma
+
+Test odvojeno broji JavaScript pozive fetch i primljene HTTP zahteve. Pri trenutnom zatvaranju konekcije pre zaglavlja zabeležen je jedan poziv iz aplikacije, sedam prijema na lokalnom HTTP serveru i jedan GET statusa. Ponovljeno i sa JSON telom POST-a. Broj zavisi od transporta. Test namerno i dalje zahteva jedan prijem. Nema dokaza da će isti broj biti ponovljen kroz produkcijski HTTPS. Aplikacija ne ponavlja POST sama, ali ne može garantovati tačno jednu isporuku preko mreže.
+
+Pre prihvatanja ponoviti oba prekida na poslovnom računaru kroz kontrolisani HTTP i testni HTTPS posrednik. Uporediti CDP i serverske brojače bez beleženja vrednosti kolačića. Ako je zahtevan jedan poslovni efekat uprkos ponovljenoj isporuci, posebno razmotriti serversku deduplikaciju po identifikatoru namere i bezbedno vraćanje istog odgovora. To ne garantuje jedan fizički prijem. Nije menjana backend implementacija niti oslabljen kriterijum.
+
+Za ručnu proveru ponoviti direktne rute, Back/Forward u oba smera, portal u istom i novom tabu, očuvanje nacrta pri odustajanju, konflikt, nepoznat SAVE i RELEASE i odjavu tokom obnove. Pratiti redosled mutacija, URL, vidljivost prethodnih podataka i native upozorenja. Posebno proveriti konkurentnu obnovu u drugom tabu i kolačiće na HTTPS. Koristiti kontrolisane podatke bez stvarnih poslovnih upisa. E.3.3.A čeka pregled, E.3.3.B nije započeta.
+
+## E.3.3.A.2
+
+Tehnička revizija E.3.3.A.1 je završena i prihvaćena. Korekcije E.3.3.A.2 su implementirane i lokalno automatizovano verifikovane. Prihvaćene su implementacija i lokalna automatizovana verifikacija E.3.3.A. Praktična verifikacija na poslovnom računaru predstoji. Faza E.3.3.A nije formalno zatvorena. E.3.3.B nije započeta.
+
+Prethodni FAIL po kriterijumu jednog fizičkog prijema ostaje u istoriji. U A.1 lokalni Chrome na HTTP i HTTPS preko HTTP/1.1 bez proxy-ja ponovio je isporuku pre zaglavlja. U PGI je zabeleženo šest korišćenih veza i jedna nova. U izolovanom testu bez korišćenih veza bio je jedan prijem, sa dve korišćene tri. Pre zaglavlja sintetički kolačići su ostajali, posle zaglavlja mogli su već biti obrisani. Zakasneli odgovor odjave obrisao je i noviji par. Zato K-05 meri svaki nivo posebno.
+
+### Ponovljena lokalna regresija
+
+- PASS 70/70 za osam test fajlova iz PGI, api-client i preparation-interceptor izuzev full-page fajla. PASS 22/22 po Node brojaču za node --test tools/preparation-interceptor/monthlyPreparationUI.browser.test.mjs uključujući roditeljsku grupu, G.3 i produkcijski PGI. Lokalni Chromium i simulirani API. U razvojnoj proveri K-03 početni neuspeh je izazvala nasleđena simulacija neuspešnog RELEASE-a. Posle izolovanja postavke prošli su pojedinačni i kompletan test.
+- PASS za A01–A28 i A30–A36 u obimu gornje matrice. A23, A24 i A31 uključuju Node testove. A36 obuhvata zajednički layout bez PGI handlera i transport. PASS npm run build za dispečerski dnevnik, PGI, portal, rad zaštite i sheme.
+- K-01 PASS. Simulirani sat i odloženi odgovori 200, 401 i 503 pre i posle 15 s završavaju uz signed_out. Za aktivnu obnovu ponovljeni klikovi ne šalju ništa. Nepouzdan transport ostaje nepotvrđen i uz signed_out. Provereni session_present, eksplicitno ponavljanje, timeout POST-a, kasni 401 i višestruki klikovi.
+- K-02 PASS. Za pet sintetičkih kombinacija nema provere korisnika ili obnove. Važenje stvarnog tokena nije testirano.
+- K-03 PASS. Ostani čuva popunjen keš i mogućnost SAVE-a. Otvoren Devtools sa podacima pripreme nestaje sa dijalozima i editorom. Oba aktivna signala su otkazana. Posle kasnog uspeha i greške broj query zapisa ostaje nula, panel nema pristupnu kontrolu u DOM-u, provera ishoda radi. Produkcijski paket je proveren kroz DOM i tok odjave, direktan pregled QueryClient-a samo u razvoju.
+- K-04 PASS. Mesec pa Back, programski prelaz i logout uz čuvanje daju jedan SAVE i jedan RELEASE. Godina pa Forward i logout uz odbacivanje daju samo RELEASE. Tačka pa portal, sidebar pa mesec, Back pa tačka i logout pa period uz Ostani čuvaju draft bez mutacija. Provereni jedan dijalog, prvobitni URL, indeks i dužina istorije, bez odložene druge namere. Nepoznat SAVE ostaje jedan do odluke. Posle neuspelog RELEASE-a drugi RELEASE sledi tek ručno kroz toolbar. Prošli su i read-only provera i uslovno napuštanje REV-03.
+
+### K-05 i A29
+
+| Scenario | JS POST | CDP POST | Prijemi POST | GET status | Refresh |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Normalan odgovor pojedinačno za važeći, istekao, samo refresh, samo access i bez kolačića | 1 | 1 | 1 | 0 | 0 |
+| Pre zaglavlja samo prvi prijem | 1 | 1 | 2 | 0 | 0 |
+| Pre zaglavlja svaki prijem | 1 | 1 | 7 | 1 | 0 |
+| Posle zaglavlja signed_out | 1 | 1 | 1 | 1 | 0 |
+| Posle zaglavlja session_present pre odluke | 1 | 1 | 1 | 1 | 0 |
+| Isti slučaj ukupno posle eksplicitnog ponavljanja | 2 | 2 | 2 | 1 | 0 |
+
+A29.1 PASS jedan fetch po odluci. A29.2 PASS bez automatskog ponavljanja iz aplikacije. A29.3 PASS samo GET statusa bez obnove. A29.4 PASS statički pregled ddn_rdc cmd/api/server.go i user_handlers.go na 3435b8b. Za isti kontekst logoutUser ponavlja clearAuthCookies za oba imena sa MaxAge -1 i JSON odgovor bez poslovnog upisa ili izdavanja tokena. Tehnički zapisi se mogu ponoviti. Izvršavanje stvarnog handlera NOT RUN. A29.5 PASS u obimu K-03.
+
+### Praktična provera na poslovnom računaru
+
+NOT RUN. U testnom okruženju ponoviti pet kombinacija kolačića, odloženi refresh, prekide pre i posle zaglavlja i ručnu proveru. Porediti pet brojača kroz instalirani proxy i dostupne protokole, bez beleženja tajni. Proveriti Domain, Path, Secure, HttpOnly i SameSite. Odvojeno ispitati kasni refresh u drugom tabu i kasni logout uz novu prijavu. Ponoviti brze Back/Forward kombinacije uz lokalni dijalog, konflikt, nepoznat SAVE i RELEASE, proveriti istoriju, keš i prijavu. U ostale četiri aplikacije praktično proveriti prijavu, obnovu, portal i odjavu. [Sedam otvorenih rizika i granice zaštite](MONTHLY_PREPARATION_EDITING_PLAN.md#otvoreni-rizici-pre-produkcije) ostaju na snazi.

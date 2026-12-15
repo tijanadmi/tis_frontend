@@ -150,3 +150,48 @@ UI14 је локализован у CorrectionEditor. Порука за нева
 ### 91.7.G.3 — завршена 15.12.2026.
 
 Практична верификација је потврдила UI13 28/28, DV UI14 21/21, UI15 6/6 и први експлицитни SAVE после конфликта 9/9. Померање при повратку из TOAD-а није репродуковано у провереним сценаријима. VN се ослања на практичну проверу од 14.12.2026. и аутоматизовану регресију. TEST01 6.2.9 и позитивни CHECK_PURGE су PASS. TEST02 је потврђен за оба месеца, а оба fixture-а су CLEANED AND VERIFIED. Детаљи и ограничења су у [завршном запису тестног водича](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md#g3--završni-zapis-praktične-verifikacije-15122026). E.3 чека посебно одобрење.
+
+## 91.7.E.3.3.A – Navigaciona zaštita PGI, 15.12.2026.
+
+Istorijski presek pre revizije A.1 i korekcija A.2. Aktuelni tok je opisan na kraju dokumenta. A29 ima otvoren FAIL pri prekidu veze pre HTTP zaglavlja. E.3.3.A nije prihvaćena. E.3.3.B nije započeta. [Provere i ograničenja](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md#e33a--navigaciona-zaštita-pgi).
+
+PGI koristi jednu instancu createBrowserRouter sa basename-om `/pogonski-izvestaj`. Workspace registruje useBlocker. Pretplata na router pamti originalne proceed/reset funkcije prvog blokiranog prelaza pre grupisanja React rendera. Koordinator prihvata samo jednu nameru (router, portal, logout) i proverava identitet namere pri odustajanju i završetku. POP koristi izvornu istoriju. Oba portal linka zadržavaju href i uobičajeno otvaranje u drugom tabu. Zajedničke komponente primaju opcione handlere. Ostali routeri i useLogout ostaju nepromenjeni.
+
+MonthlyPreparation koristi postojeći dijalog, draft, SAVE, conflict i recovery tok. Lokalne promene perioda i tačke i dalje koriste requestAction i continueWith. Za izlazak iz dokumenta ili rute nastavak prati stanje kontrolera do review. Čeka se aktivni ACQUIRE, SAVE ili RELEASE. Nepoznat ACQUIRE i uncertain koriste postojeću proveru. Verifying, editing i lost bez draft-a završavaju se kroz finish. Kod izgubljenog lease-a korisnik može ostati i pokrenuti recovery ili odbaciti draft. Konflikt zadržava nameru bez ponovnog SAVE-a. Nepoznat SAVE zahteva eksplicitno razrešenje. Native beforeunload ostaje aktivan dok postoji draft, SAVE u toku ili nepoznat SAVE. Zatvaranje i osvežavanje ne šalju RELEASE niti garantuju očuvanje memorijskih izmena.
+
+Kod release_unconfirmed korisnik može ostati, ponovo pročitati status bez ponavljanja RELEASE-a ili potvrditi odlazak uz upozorenje o mogućem zaključavanju do isteka. Kontroler proverava potvrdu, draft i stanje mutacija, uklanja lokalni lease i tajmere i zadržava oznaku nepotvrđenog ishoda. Postojeći intervali su 30 s i 5 min.
+
+Posle razrešenja sesije eksplicitna odjava uklanja poslovni prikaz, zaustavlja nove obnove u ovoj PGI instanci i čeka aktivnu obnovu. Posle 15 s čekanja bez završetka ostaje nepotvrđena i ne šalje POST. Direktna provera korisnika ne obnavlja token. Ni 401 ni neuspešno čitanje korisnika ne dokazuju odjavu i ne sprečavaju zahtev za brisanje kolačića. Transport poziva POST /users/logout jednom po odluci. Ako nema potvrde, direktni GET /users/logout-status koristi credentials include i cache no-store. Provera se može ponoviti bez POST-a. session_present dozvoljava novu eksplicitnu odluku. Nepouzdana obnova sprečava potvrdu. Po potvrdi briše se keš PGI dokumenta i otvara prijava.
+
+O-2 opisuje kolačiće konkretnog zahteva. Rizik naknadnog refresh-a iz drugog taba i provera produkcijskih HTTPS atributa ostaju otvoreni. Nema globalne revokacije, međutabovske koordinacije, trajnog draft-a ili oporavka autentifikacije iz E.3.3.B.
+
+## 91.7.E.3.3.A.2 – Korekcije posle revizije A.1
+
+Tehnička revizija E.3.3.A.1 je završena i prihvaćena. Korekcije E.3.3.A.2 su implementirane i lokalno automatizovano verifikovane. Prihvaćene su implementacija i lokalna automatizovana verifikacija E.3.3.A. Praktična verifikacija na poslovnom računaru predstoji. Faza E.3.3.A nije formalno zatvorena. E.3.3.B nije započeta.
+
+Važi sledeći tok umesto prethodnog opisa direktne provere korisnika i čišćenja tek po potvrdi. [Merenja i praktična provera](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md#e33a2).
+
+- K-01. A.1 je pokazala da boolean neuspeh obnove može trajno blokirati i signed_out. PGI čuva ishod prethodne obnove odvojeno od boolean ugovora refreshAccess. Po ulasku u terminalni tok zaustavlja nove obnove u ovom dokumentu.
+- K-02. Posle odluke o draft-u, razrešenja SAVE-a i završetka edit sesije nema GET get_user_by_token. Javni logout briše oba kolačića bez prethodne autentifikacije. Nepoznat odgovor na POST vodi samo na GET /users/logout-status. Ponovni POST zahteva session_present i novu eksplicitnu odluku uz pouzdano završenu obnovu.
+- K-03. U A.1 prethodni podaci bili su dostupni kroz razvojni panel. PGI sada uklanja poslovno stablo, dijaloge i AppUtilities, zatim otkazuje upite i čisti QueryClient pre slanja odjave. Transport blokira nove poslovne zahteve. Referenca na obnovu i provera ishoda ostaju izvan keša. Ostani pre terminalnog prelaska čuva sesiju i draft. Ostale aplikacije koriste podrazumevane AppProviders i logout.
+- K-04. Lokalna odluka više ne može biti zamenjena spoljnom. Isti koordinator čuva prvu nameru do završetka ili odustajanja za period, tačku, router uključujući POP, oba portal linka i odjavu. Odbijene namere se ne izvršavaju naknadno. REV-03 ostaje sa proverom statusa, ručnim RELEASE kroz toolbar posle Ostani i uslovnim lokalnim napuštanjem.
+- K-05. A.1 je razdvojila jedan fetch i CDP događaj od transportnog ponavljanja na prethodno korišćenim vezama. A29.1–5 proveravaju aplikativnu odluku, odsustvo automatskog ponavljanja, GET bez obnove, poslovni efekat i izolaciju podataka. Broj prijema se meri bez fiksne očekivane vrednosti.
+
+| Prethodna obnova | Postupak PGI |
+| --- | --- |
+| Nema aktivne | Jedan POST. |
+| Aktivna | Čekati. Posle 15 s ostati u čekanju bez POST-a i bez povratka u aplikaciju. Ponovna provera prati istu obnovu. |
+| Uspeh, odbijanje 401, serverska greška 5xx ili drugi primljeni HTTP neuspeh | Pre isteka čekanja jedan POST. Posle isteka korisnik pokreće GET. signed_out završava odjavu, session_present omogućava eksplicitnu odjavu. |
+| Nepouzdan transport | Ni završetak Promise-a ni trenutni presek kolačića ne isključuju zakasneli odgovor. Dozvoljena je ponovna GET provera bez potvrđivanja odjave ili POST-a. Zatvoriti sve TIS tabove i zasebno proveriti sesiju na portalu. To nije garancija opoziva. |
+
+### Otvoreni rizici pre produkcije
+
+1. Zakasneli refresh može vratiti prethodnu sesiju. Ostaje otvoreno do zasebne analize i odluke.
+2. Zakasneli logout može obrisati kolačiće novije sesije. Ostaje otvoreno do zasebne analize i odluke.
+3. Transportno ponavljanje POST-a potvrđeno je lokalno na HTTP i HTTPS preko HTTP/1.1.
+4. Produkcijski HTTP/2, HTTP/3 i reverse proxy nisu provereni.
+5. Stvarni produkcijski atributi kolačića nisu potvrđeni.
+6. Praktična regresija ostalih TIS aplikacija predstoji.
+7. Veoma brze kombinacije Back/Forward zahtevaju dodatnu praktičnu proveru.
+
+Zaštita je lokalna za PGI dokument. Nema globalne revokacije ili koordinacije tabova. E.3.3.B i E.3.4 nisu započete.

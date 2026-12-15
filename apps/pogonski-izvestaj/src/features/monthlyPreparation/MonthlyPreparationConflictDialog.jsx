@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 import Button from "@tis/ui/Button";
 import { reportDate } from "./preparationDisplay";
@@ -164,4 +164,26 @@ export function MonthlyPreparationLeaveDialog({ canSave, saving, onSave, onDisca
       </Actions>
     </Dialog>
   );
+}
+
+export function ReleaseWarning({ logout, onStay, onCheck, onLeave }) {
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState(false);
+  async function check() {
+    setChecking(true);
+    await onCheck();
+    setChecking(false);
+    setChecked(true);
+  }
+  return <Dialog title="Ослобађање закључавања није потврђено" onDismiss={onStay}>
+    <p>Ако напустите страницу, закључавање може остати активно до истека и привремено спречити друге кориснике исте комисије да започну измену.</p>
+    {checked && !checking && <p role="status">Провера није потврдила да је период слободан.</p>}
+    <Actions>
+      <Button type="button" size="small" variation="secondary" onClick={onStay}>Остани</Button>
+      <Button type="button" size="small" disabled={checking} onClick={check}>{checking ? "Провера…" : "Провери поново"}</Button>
+      <Button type="button" size="small" variation="danger" onClick={onLeave}>
+        {logout ? "Настави одјаву" : "Напусти страницу"}
+      </Button>
+    </Actions>
+  </Dialog>;
 }

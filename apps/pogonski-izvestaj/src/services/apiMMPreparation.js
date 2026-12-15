@@ -35,7 +35,7 @@ const lockPath = "/mesecni/priprema/lock";
 const savePath = "/mesecni/priprema/izmene";
 
 async function readEditingPreparation(path, signal) {
-  const response = await apiFetch(`${API_URL}${path}`, { signal });
+  const response = await apiFetch(`${API_URL}${path}`, { signal, cache: "no-store" });
   return readPreparationResponse(response);
 }
 

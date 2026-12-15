@@ -1,4 +1,4 @@
-﻿import styled from "styled-components";
+import styled from "styled-components";
 import HeaderMenu from "./HeaderMenu";
 import UserAvatar from "@tis/auth/UserAvatar";
 
@@ -14,12 +14,12 @@ const StyledHeader = styled.header`
   justify-content: flex-end;
 `;
 
-function Header({ toggleSidebar }) {
+function Header({ toggleSidebar, onLogout }) {
   return (
     <StyledHeader>
       
       <UserAvatar />
-      <HeaderMenu />
+      <HeaderMenu onLogout={onLogout} />
     </StyledHeader>
   );
 }

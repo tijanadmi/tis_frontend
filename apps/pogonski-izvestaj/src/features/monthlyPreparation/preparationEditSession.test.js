@@ -385,3 +385,32 @@ test("heartbeat already in flight cannot confirm the session during SAVE", async
   await attempt;
   assert.equal(beats, 2);
 });
+
+test("A22 A23 A24 abandon only unresolved RELEASE, ignore late heartbeat and timers", async () => {
+  const beat = pending();
+  const released = pending();
+  let beats = 0;
+  const { session, advance } = fixture({
+    heartbeat() { beats++; return beat.promise; },
+    release: () => released.promise,
+  });
+  const approval = { confirmed: true, hasDraft: false, unknownSave: false, saving: false };
+  await session.start(june, 1, "2");
+  await settle();
+  advance(30000);
+  const result = session.finish(false);
+  assert.equal(session.abandon(approval), false);
+  released.reject(new Error("lost response"));
+  assert.equal(await result, false);
+  for (const change of [{ confirmed: false }, { hasDraft: true }, { unknownSave: true }, { saving: true }]) {
+    assert.equal(session.abandon({ ...approval, ...change }), false);
+  }
+  assert.equal(session.abandon(approval), true);
+  beat.resolve({ period: june, locked: true, expiresInSeconds: 300 });
+  await settle();
+  session.recheck();
+  advance(600000);
+  assert.equal(beats, 1);
+  assert.equal(session.getSnapshot().phase, "review");
+  assert.equal(session.getSnapshot().code, "release_unconfirmed");
+});

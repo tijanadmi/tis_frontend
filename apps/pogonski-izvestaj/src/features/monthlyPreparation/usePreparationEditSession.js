@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { isLogoutStarted } from "@tis/api-client/apiFetch";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   acquirePreparationLock,
@@ -28,6 +29,7 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
     refreshPoint: async (period, point, expectedCommission) => {
       const queryKey = preparationQueryKeys.data(period.year, period.month, point);
       await queryClient.cancelQueries({ queryKey, exact: true });
+      if (isLogoutStarted()) throw new DOMException("Logout in progress", "AbortError");
       await queryClient.fetchQuery({
         queryKey,
         staleTime: 0,
@@ -89,6 +91,8 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
       if (canStart) void controller.start({ year, month }, tipd, commission);
     },
     finish: controller.finish,
+    checkRelease: controller.checkRelease,
+    abandon: controller.abandon,
     recoverLease: async () => {
       if (!enabled || controller.getSnapshot().phase !== "lost" || !controller.getSnapshot().online) return;
       await controller.recover({ year, month }, tipd, commission);

@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { createServer } from "vite";
+import { build, createServer } from "vite";
 import { connectBrowser, launchBrowser } from "./browser.mjs";
+
+import { navigationScenarios } from "./monthlyPreparationNavigation.mjs";
 
 const executable = process.env.PGI_TEST_BROWSER;
 const root = fileURLToPath(new URL("../../apps/pogonski-izvestaj/", import.meta.url));
@@ -11,7 +13,19 @@ const base = "/pogonski-izvestaj";
 
 test("PGI: duration alert preserves geometry and the first pointer click saves once", {
   skip: !executable, timeout: 90_000,
-}, async (t) => {
+}, (t) => runPage(t, false));
+
+test("PGI navigation and controlled logout", { skip: !executable, timeout: 180_000 },
+  (t) => runPage(t, true));
+
+test("K03 production PGI hides workspace and developer tools until logout confirmation",
+  { skip: !executable, timeout: 120_000 }, t => runPage(t, true, true));
+
+async function runPage(t, navigation, production = false) {
+  const define = { "import.meta.env.VITE_BACKEND_URL": JSON.stringify("/mock") };
+  // Serve the real production bundle from memory. No test globals in this build.
+  const bundle = production && await build({ root, define, logLevel: "error", build: { write: false } });
+  const control = { calls: [], prompts: 0, network: [], jsPosts: 0 };
   let saves = 0;
   let refreshes = 0;
   let pendingHeartbeat;
@@ -23,9 +37,26 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
   let currentDuration;
   const mock = {
     name: "monthly-preparation-test-api",
+    enforce: "pre",
+    transform(code, id) {
+      if (navigation && id.endsWith("/src/App.jsx")) {
+        // Exercise the shared layout without PGI callbacks in a separate document.
+        return code.replace("return <><AppUtilities /><ProtectedRoute><WorkspaceLayout",
+          'if (location.search === "?shared") return <ProtectedRoute><WorkspaceLayout navigation={navigation} /></ProtectedRoute>; return <><AppUtilities /><ProtectedRoute><WorkspaceLayout').replace("const client = useQueryClient();", "const client = useQueryClient(); window.testClient = client;") +
+          "\nwindow.testRouter = router;";
+      }
+    },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         const url = new URL(request.url, "http://localhost");
+        if (production && url.pathname.startsWith(base + "/")) {
+          const file = url.pathname === base + "/mesecni/priprema" ? "index.html" : url.pathname.slice(base.length + 1);
+          const asset = bundle.output.find(item => item.fileName === file);
+          if (!asset) return response.writeHead(404).end();
+          const type = file.endsWith(".html") ? "text/html; charset=utf-8" :
+            file.endsWith(".css") ? "text/css" : "text/javascript";
+          return response.writeHead(200, { "Content-Type": type }).end(asset.code ?? asset.source);
+        }
         if (!url.pathname.startsWith("/mock/")) return next();
         const path = url.pathname.slice(5);
         const period = Object.fromEntries(["year", "month"].map((key) => [key, Number(url.searchParams.get(key))]));
@@ -34,6 +65,43 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
           response.writeHead(status, { "Content-Type": "application/json" });
           response.end(JSON.stringify(data));
         };
+        if (navigation) {
+          const op = request.method + " " + path.split("/").pop();
+          control.calls.push(op);
+          if (control.hold === op) {
+            control.hold = null;
+            control.resume = () => {
+              if (op === "POST release") return response.writeHead(204).end();
+              if (op === "POST izmene") return json({ idOperacije: "12345678-1234-1234-1234-123456789abc",
+                izmenjenoDogadjaja: 0, izmenjenoStavki: 1, izmenjenoPolja: 1 });
+            };
+            return request.resume();
+          }
+          if (op === "POST release" && control.failRelease) return json({ code: "lock_commit_failed" }, 500);
+          if (op === "POST izmene" && control.unknown) return json({ code: "save_commit_failed" }, 500);
+          if (op === "POST logout") {
+            request.resume();
+            if (control.shared) return json({}, 401);
+            if (control.success) {
+              control.cookies = (request.headers.cookie ?? "").split(";").map(v => v.split("=")[0].trim())
+                .filter(name => ["access_token", "refresh_token"].includes(name)).sort();
+              response.setHeader("Set-Cookie", ["access_token", "refresh_token"].map(name =>
+                name + "=; Max-Age=0; Path=/mock; HttpOnly; SameSite=Lax"));
+              return json({ message: "Logged out successfully" });
+            }
+            if (control.firstLoss) {
+              control.firstLoss = false;
+              control.success = true;
+              return response.destroy();
+            }
+            if (control.socketLoss) return response.destroy();
+            // Interrupt the response body after headers have reached Chromium.
+            response.writeHead(200, { "Content-Type": "application/json", "Content-Length": "64" });
+            response.write("{");
+            return setTimeout(() => response.destroy(), 30);
+          }
+          if (op === "GET logout-status") return json({ status: control.logoutStatus ?? "session_present" });
+        }
         if (path === "/users/get_user_by_token") return json({ user_id: 101, user_role: ["PGI"] });
         if (path === "/tokens/renew_access") {
           refreshes++;
@@ -55,7 +123,8 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
             const { year, month } = JSON.parse(body);
             const reply = () => json({ period: { year, month }, locked: true, lockToken: "0123456789ABCDEF0123456789ABCDEF",
               expiresInSeconds: 300 }, request.method === "POST" ? 201 : 200);
-            if (path.endsWith("/heartbeat") && holdHeartbeat) pendingHeartbeat = reply;
+            if (control.delayAcquire && path.endsWith("/lock")) control.resume = reply;
+            else if (path.endsWith("/heartbeat") && holdHeartbeat) pendingHeartbeat = reply;
             else reply();
           });
           return;
@@ -90,7 +159,7 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
     },
   };
   const server = await createServer({ root, plugins: [mock], server: { host: "127.0.0.1", port: 0, watch: null },
-    define: { "import.meta.env.VITE_BACKEND_URL": JSON.stringify("/mock") } });
+    define });
   let browser, client;
   t.after(async () => {
     await client?.close();
@@ -99,7 +168,21 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
   });
   await server.listen();
   browser = await launchBrowser(executable, ["--headless=new", "--disable-gpu"]);
-  client = await connectBrowser(browser.address, () => {}, () => {});
+  client = await connectBrowser(browser.address, async (event, command) => {
+    if (navigation && event.method === "Network.requestWillBeSent") {
+      const { method, url } = event.params.request;
+      if (new URL(url).pathname.startsWith("/mock/")) control.network.push(method + " " + new URL(url).pathname.split("/").pop());
+    }
+    if (navigation && event.method === "Runtime.bindingCalled" && event.params.name === "reportPost") control.jsPosts++;
+    if (navigation && event.method === "Fetch.requestPaused") {
+      await command("Fetch.fulfillRequest", { requestId: event.params.requestId, responseCode: 200,
+        body: Buffer.from("Portal test").toString("base64") }, event.sessionId);
+    }
+    if (navigation && event.method === "Page.javascriptDialogOpening") {
+      control.prompts++;
+      await command("Page.handleJavaScriptDialog", { accept: false }, event.sessionId);
+    }
+  }, () => {});
   const { targetId } = await client.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await client.send("Target.attachToTarget", { targetId, flatten: true });
   const send = async (method, params = {}) => {
@@ -119,7 +202,9 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
       if (await evaluate(expression)) return;
       await delay(100);
     }
-    assert.fail(description);
+    const info = await evaluate("location.pathname + ' ' + history.state?.idx + ' ' + document.body.innerText.slice(265,600)");
+    console.error(description, info);
+    assert.fail(description + " " + info);
   }
   async function click(selector) {
     const { x, y } = await evaluate(`(() => {
@@ -131,6 +216,23 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
   }
   const port = server.httpServer.address().port;
+  if (navigation) {
+    commission = { id: 3, sifra: "3", naziv: "VN" };
+    currentDuration = null;
+    if (production) {
+      await send("Page.navigate", { url: "http://127.0.0.1:" + port + base + "/mesecni/priprema" });
+      await wait("Boolean(document.querySelector('[data-action=start]:enabled'))", "production review");
+      await click('[aria-label="Одјави се"]');
+      await wait("document.body.textContent.includes('Провери исход одјаве')", "unconfirmed production logout");
+      assert.equal(await evaluate("document.querySelectorAll('dialog, [data-monthly-preparation], .tsqd-parent-container').length"), 0);
+      assert.equal(await evaluate("typeof window.testClient"), "undefined");
+      assert.deepEqual(control.calls.slice(-2), ["POST logout", "GET logout-status"]);
+      return;
+    }
+    return navigationScenarios({ t, send, evaluate, wait, click, control, port, base,
+      conflict(value) { saveConflict = value; },
+    });
+  }
   const save = '[data-action="save"]';
   for (const [width, dark, point, code] of [
     [1280, false, 1, 3], [800, true, 1, 4],
@@ -272,4 +374,4 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
     await evaluate('localStorage.removeItem("isDarkMode")');
   }
   assert.ok(refreshes > 0);
-});
+}

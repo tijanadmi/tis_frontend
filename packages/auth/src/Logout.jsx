@@ -3,11 +3,11 @@ import ButtonIcon from "@tis/ui/ButtonIcon";
 import { useLogout } from "./useLogout";
 import SpinnerMini from "@tis/ui/SpinnerMini";
 
-function Logout() {
+function Logout({ onLogout }) {
   const { logout, isLoading } = useLogout();
 
   return (
-    <ButtonIcon disabled={isLoading} onClick={logout}>
+    <ButtonIcon disabled={isLoading} aria-label={onLogout ? "Одјави се" : undefined} onClick={onLogout ?? logout}>
       {!isLoading ? <HiArrowRightOnRectangle /> : <SpinnerMini />}
     </ButtonIcon>
   );

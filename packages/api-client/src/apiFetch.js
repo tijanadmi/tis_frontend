@@ -3,21 +3,42 @@ import { redirect } from 'react-router-dom';
 const API_URL = import.meta.env?.VITE_BACKEND_URL ?? "";
 
 let refreshInFlight;
+let renewalOutcome;
 let accessExpiry = 0;
 let refreshGeneration = 0;
 
+// Terminal opt-in for the current PGI document. Other apps never enter this state.
+let logoutStarted = false;
+
+export function isLogoutStarted() {
+  return logoutStarted;
+}
+
+export function stopRefreshForLogout() {
+  logoutStarted = true;
+  return renewalOutcome ?? Promise.resolve("none");
+}
+
 export function refreshAccess() {
+  if (logoutStarted) return Promise.resolve(false);
   if (!refreshInFlight) {
-    refreshInFlight = attemptTokenRefresh().finally(() => { refreshInFlight = undefined; });
+    renewalOutcome = attemptTokenRefresh();
+    // Existing callers still share one Promise<boolean>.
+    refreshInFlight = renewalOutcome.then(outcome => outcome === "success").finally(() => {
+      refreshInFlight = undefined;
+      renewalOutcome = undefined;
+    });
   }
   return refreshInFlight;
 }
 
 export function ensureFreshAccess() {
+  if (logoutStarted) return Promise.resolve(false);
   return refreshInFlight ?? (accessExpiry > Date.now() + 15_000 ? Promise.resolve(true) : refreshAccess());
 }
 
 export async function apiFetch(url, options = {}) {
+  if (logoutStarted) throw new DOMException("Logout in progress", "AbortError");
   const generation = refreshGeneration;
   const response = await fetch(url, {
     ...options,
@@ -33,7 +54,7 @@ export async function apiFetch(url, options = {}) {
   if (options.signal?.aborted) return response;
   const refreshed = refreshGeneration !== generation || await refreshAccess();
 
-  if (!refreshed || options.signal?.aborted) {
+  if (logoutStarted || !refreshed || options.signal?.aborted) {
     return response; // refresh nije uspeo → ostaje 401
   }
 
@@ -53,16 +74,17 @@ async function attemptTokenRefresh() {
 
     if (!res.ok) {
       console.warn("Refresh failed");
-      return false;
+      if (res.status === 401) return "rejected";
+      return res.status >= 500 ? "server_error" : "http_error";
     }
 
     const data = await res.json().catch(() => null);
     refreshGeneration++;
     accessExpiry = Date.parse(data?.access_token_expires_at) || 0;
-    return true;
+    return "success";
   } catch (error) {
     console.error("Refresh error:", error);
-    return false;
+    return "transport_unknown";
   }
 }
 

@@ -6,8 +6,12 @@ import { DarkModeProvider } from "./context/DarkModeContext";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 0, retry: 1 } } });
 
-export default function AppProviders({ children }) {
+export function AppUtilities() {
+  return <><ReactQueryDevtools initialIsOpen={false} /><Toaster position="top-center" gutter={12} /></>;
+}
+
+export default function AppProviders({ children, showUtilities = true }) {
   return <DarkModeProvider><QueryClientProvider client={queryClient}>
-    <GlobalStyles />{children}<ReactQueryDevtools initialIsOpen={false} /><Toaster position="top-center" gutter={12} />
+    <GlobalStyles />{children}{showUtilities && <AppUtilities />}
   </QueryClientProvider></DarkModeProvider>;
 }

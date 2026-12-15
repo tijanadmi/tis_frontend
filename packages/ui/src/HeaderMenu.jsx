@@ -1,4 +1,4 @@
-﻿import styled from "styled-components";
+import styled from "styled-components";
 import Logout from "@tis/auth/Logout";
 import ButtonIcon from "./ButtonIcon";
 import { HiOutlineUser } from "react-icons/hi2";
@@ -10,7 +10,7 @@ const StyledHeaderMenu = styled.ul`
   gap: 0.4rem;
 `;
 
-function HeaderMenu() {
+function HeaderMenu({ onLogout }) {
   const navigate = useNavigate();
 
   return (
@@ -24,7 +24,7 @@ function HeaderMenu() {
         <DarkModeToggle />
       </li>
       <li>
-        <Logout />
+        <Logout onLogout={onLogout} />
       </li>
     </StyledHeaderMenu>
   );

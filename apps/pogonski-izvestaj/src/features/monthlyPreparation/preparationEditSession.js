@@ -368,5 +368,31 @@ export function createPreparationEditSession({
     },
     save,
     finish,
+    async checkRelease() {
+      const session = lease;
+      if (!session || state.phase !== "release_unconfirmed" || session.checkingRelease) return;
+      session.checkingRelease = true;
+      try {
+        const status = await readStatus(session.period);
+        if (current(session) && state.phase === "release_unconfirmed" &&
+            samePeriod(status?.period, session.period) && status.locked === false) {
+          lease = null;
+          publish("review");
+          statusChanged(session.period);
+        }
+      } catch {
+        // A failed read does not prove that the lease ended.
+      } finally {
+        session.checkingRelease = false;
+      }
+    },
+    abandon({ confirmed, hasDraft, unknownSave, saving }) {
+      if (!attached || !lease || state.phase !== "release_unconfirmed" || lease.releasing ||
+          lease.saving || confirmed !== true || hasDraft !== false || unknownSave !== false || saving !== false) return false;
+      clearTimers();
+      lease = null;
+      publish("review", "release_unconfirmed");
+      return true;
+    },
   };
 }
