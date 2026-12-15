@@ -231,7 +231,7 @@ function PreparationSplitter({ tableShare, onResize }) {
   );
 }
 
-function PreparationResults({ data, commission, fetching, filter, pageSize, onPageSizeChange, tableShare, onResize, canEdit, onEdit, lov }) {
+function PreparationResults({ data, commission, fetching, filter, pageSize, onPageSizeChange, tableShare, onResize, showEditors, canEdit, onEdit, lov }) {
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState(null);
 
@@ -264,7 +264,7 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
         ? "Нема догађаја за изабрани период."
         : "Нема догађаја који одговарају критеријуму претраге."}</Notice> : (
         <MonthlyPreparationTable groups={visibleGroups} tipd={data.tipd}
-          commission={commission} selected={selected} canEdit={canEdit} onEdit={onEdit} lov={lov}
+          commission={commission} selected={selected} showEditors={showEditors} canEdit={canEdit} onEdit={onEdit} lov={lov}
           onSelect={(group, item) => setSelection({ event: eventKey(group), item: item?.id_pi_dd })} />
       )}
       <Summary>
@@ -290,7 +290,7 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
           {tablePane}
           <PreparationSplitter tableShare={tableShare} onResize={onResize} />
           <MonthlyPreparationDetails selected={selected} commission={commission} tipd={data.tipd}
-            canEdit={canEdit} onEdit={onEdit} lov={lov} />
+            showEditors={showEditors} canEdit={canEdit} onEdit={onEdit} lov={lov} />
         </SplitArea>
       ) : tablePane}
     </Results>
@@ -374,6 +374,12 @@ export default function MonthlyPreparation() {
   const draftMatches = matchesPreparationDraft(local.draft, context);
   const canEdit = editSession.canEdit && dataQuery.isSuccess && Boolean(data) &&
     !saving && !resolution && !checkingRecoveredDraft && (!dirtyCount || draftMatches);
+  const showEditors = canEdit || (
+    editSession.phase === "uncertain" && editSession.readyPoint === period.tipd &&
+    editSession.period?.year === year && editSession.period?.month === period.month &&
+    editSession.commission === commission?.sifra && dataQuery.isSuccess && Boolean(data) &&
+    !saving && !resolution && !checkingRecoveredDraft && (!dirtyCount || draftMatches)
+  );
   const draftError = useMemo(() => hasDraft ? validatePreparationDraft(local.draft) : null, [hasDraft, local.draft]);
   const blocked = useMemo(() => hasDraft && blockedBatches.current.size > 0 && blockedBatches.current.has(preparationDraftFingerprint(local.draft)),
     [hasDraft, local.draft]);
@@ -381,7 +387,7 @@ export default function MonthlyPreparation() {
   const canResolve = Boolean(recoveryRead?.events && recoveryRead.target === resolution &&
     editSession.canEdit && draftMatches && !saving);
   const lov = usePreparationEventTypes(period.tipd,
-    (canEdit || Boolean(resolution)) && canEditPreparationField(commission?.sifra, period.tipd, "item", "vrstaDogadjaja"));
+    (showEditors || Boolean(resolution)) && canEditPreparationField(commission?.sifra, period.tipd, "item", "vrstaDogadjaja"));
   const projectedEvents = useMemo(() => data && projectPreparationDraft(data.dogadjaji,
     draftMatches ? local.draft : null, lov.data?.vrste), [data, draftMatches, local.draft, lov.data]);
 
@@ -631,7 +637,7 @@ export default function MonthlyPreparation() {
       ) : validYear && data && (!errorQuery || hasDraft) && (
         <PreparationResults key={`${year}-${period.month}-${period.tipd}-${pageSize}-${filter}`}
           data={{ ...data, dogadjaji: projectedEvents }} commission={commission} fetching={dataQuery.isFetching}
-          canEdit={canEdit} onEdit={editValue} lov={lov}
+          showEditors={showEditors} canEdit={canEdit} onEdit={editValue} lov={lov}
           filter={filter} pageSize={pageSize} onPageSizeChange={setPageSize}
           tableShare={tableShare} onResize={setTableShare} />
       )}

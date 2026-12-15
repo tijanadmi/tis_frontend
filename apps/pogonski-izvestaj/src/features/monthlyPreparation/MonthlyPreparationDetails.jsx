@@ -153,7 +153,7 @@ export function MonthlyPreparationCommissionDecisions({ event, commission }) {
   );
 }
 
-function TextEditor({ title, field, value, tipd, changed, editable, onChange }) {
+function TextEditor({ title, field, value, tipd, changed, editable, disabled, onChange }) {
   if (!editable) return <Text>{value ?? "—"}</Text>;
   const limit = field === "opisT4" ? 255 : field === "tekst" ? null : 3000;
   const bytes = preparationUTF8Size(value ?? "");
@@ -161,7 +161,7 @@ function TextEditor({ title, field, value, tipd, changed, editable, onChange }) 
 
   return (
     <Editor>
-      <textarea aria-label={title} aria-invalid={invalid} value={value ?? ""}
+      <textarea disabled={disabled} aria-label={title} aria-invalid={invalid} value={value ?? ""}
         rows={field === "tekst" ? 8 : 3}
         onChange={(input) => onChange(field !== "tekst" && input.target.value === "" ? null : input.target.value)} />
       {limit !== null && <span>{bytes} / {limit} UTF-8 бајтова</span>}
@@ -175,6 +175,7 @@ function TextEditor({ title, field, value, tipd, changed, editable, onChange }) 
 export function CorrectionEditor({
   field,
   correction,
+  disabled,
   original,
   changed,
   tipd,
@@ -210,7 +211,7 @@ export function CorrectionEditor({
           <select
             aria-label={`Корекција: ${title}`}
             value={correction ?? ""}
-            disabled={!lov?.isSuccess}
+            disabled={disabled || !lov?.isSuccess}
             onChange={(input) =>
               onChange(input.target.value || null)
             }
@@ -244,6 +245,7 @@ export function CorrectionEditor({
                 type="button"
                 size="small"
                 variation="secondary"
+                disabled={disabled}
                 onClick={() => lov.refetch()}
               >
                 Покушај поново
@@ -254,6 +256,7 @@ export function CorrectionEditor({
       ) : (
         <>
           <input
+            disabled={disabled}
             ref={durationInput}
             aria-describedby={invalid ? durationErrorId : undefined}
             aria-label={`Корекција: трајање (${format})`}
@@ -283,6 +286,7 @@ export default function MonthlyPreparationDetails({
   selected,
   commission,
   tipd,
+  showEditors,
   canEdit,
   onEdit,
 }) {
@@ -293,7 +297,7 @@ export default function MonthlyPreparationDetails({
   const note = item?.korekcijePoKomisiji?.[code]?.napomena;
 
   const editable = (scope, field) =>
-    canEdit &&
+    showEditors &&
     canEditPreparationField(code, tipd, scope, field);
 
   const edited = (target, field) =>
@@ -304,6 +308,7 @@ export default function MonthlyPreparationDetails({
     value,
     tipd,
     changed: edited(target, field),
+    disabled: !canEdit,
     editable: editable(
       itemId === null ? "event" : "item",
       field

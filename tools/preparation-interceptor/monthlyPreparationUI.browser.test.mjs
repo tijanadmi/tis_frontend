@@ -14,6 +14,9 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
 }, async (t) => {
   let saves = 0;
   let refreshes = 0;
+  let pendingHeartbeat;
+  let holdHeartbeat = false;
+  let releases = 0;
   let commission;
   let saveConflict;
   let refuseSaveOnce = false;
@@ -38,6 +41,11 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
         }
         if (path.endsWith("/komisije")) return json({ aktivnaKomisija: commission, podrzaneTacke: [1, 2, 3, 4] });
         if (path.endsWith("/vrste-dogadjaja")) return json({ vrste: [{ id: "47", sifra: "47", naziv: "Test" }] });
+        if (path.endsWith("/release")) {
+          releases++;
+          request.resume();
+          return response.writeHead(204).end();
+        }
         if (path.endsWith("/lock") && request.method === "GET") return json({ period, locked: false });
         if (path.endsWith("/lock") || path.endsWith("/heartbeat")) {
           request.setEncoding("utf8");
@@ -45,8 +53,10 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
           request.on("data", (chunk) => { body += chunk; });
           request.on("end", () => {
             const { year, month } = JSON.parse(body);
-            json({ period: { year, month }, locked: true, lockToken: "0123456789ABCDEF0123456789ABCDEF",
+            const reply = () => json({ period: { year, month }, locked: true, lockToken: "0123456789ABCDEF0123456789ABCDEF",
               expiresInSeconds: 300 }, request.method === "POST" ? 201 : 200);
+            if (path.endsWith("/heartbeat") && holdHeartbeat) pendingHeartbeat = reply;
+            else reply();
           });
           return;
         }
@@ -92,7 +102,13 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
   client = await connectBrowser(browser.address, () => {}, () => {});
   const { targetId } = await client.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await client.send("Target.attachToTarget", { targetId, flatten: true });
-  const send = (method, params = {}) => client.send(method, params, sessionId);
+  const send = async (method, params = {}) => {
+    try {
+      return await client.send(method, params, sessionId);
+    } catch (error) {
+      throw new Error(`${method}: ${error.message}`, { cause: error });
+    }
+  };
   const evaluate = async (expression) => {
     const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, returnByValue: true });
     assert.equal(exceptionDetails, undefined, "page JavaScript evaluation");
@@ -160,6 +176,42 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
     await send("Input.insertText", { text: point === 3 ? "01:12" : "01:30" });
     await wait(`!document.querySelector(${JSON.stringify(save)}).disabled`, "valid edit did not enable save");
     assert.deepEqual(await geometry(), initial);
+    if (point === 1) {
+      const expectedSaves = saves;
+      const snapshot = () => evaluate(`({
+        boxes: [...document.querySelectorAll('[data-preparation-toolbar], table, [aria-label="Детаљи означеног догађаја"], [role="separator"]')]
+          .map(el => ({ rect: el.getBoundingClientRect().toJSON(), x: el.scrollLeft, y: el.scrollTop })),
+        editor: Boolean(document.querySelector(${JSON.stringify(input)})),
+        active: document.activeElement?.tagName
+      })`);
+      const ready = await snapshot();
+      holdHeartbeat = true;
+      try {
+        await evaluate('window.dispatchEvent(new Event("focus"))');
+        await wait(`document.querySelector(${JSON.stringify(save)}).disabled`, "SAVE remained enabled while revalidating");
+        for (let retry = 0; retry < 100 && !pendingHeartbeat; retry++) await delay(10);
+        assert.ok(pendingHeartbeat, "focus did not start a heartbeat");
+        const blocked = await snapshot();
+        assert.equal(blocked.editor, ready.editor, "lease revalidation replaced the mounted editor");
+        assert.deepEqual(blocked.boxes, ready.boxes, "lease revalidation changed layout or scroll position");
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(input)}).disabled`), true);
+        if (width === 1280) {
+          assert.equal(await evaluate(`(() => {
+            const boxes = [...document.querySelectorAll('[data-preparation-toolbar] button:not([hidden])')]
+              .map(button => button.getBoundingClientRect());
+            return Math.max(...boxes.map(box => box.top)) < Math.min(...boxes.map(box => box.bottom));
+          })()`), true);
+        }
+        await click('textarea[aria-label="Напомена"]');
+        await click(save);
+      } finally {
+        holdHeartbeat = false;
+        pendingHeartbeat?.();
+        pendingHeartbeat = null;
+      }
+      await wait(`!document.querySelector(${JSON.stringify(save)}).disabled`, "SAVE did not recover after heartbeat");
+      assert.equal(saves, expectedSaves);
+    }
     const before = saves;
     await click(save);
     await wait('document.querySelector(\'[data-action="discard"]\').hidden', "save did not clear local edits");
@@ -203,6 +255,20 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
       await wait('document.querySelector(\'[data-action="discard"]\').hidden', "explicit SAVE after renewal did not clear draft");
       assert.equal(saves, before + 5);
     }
+    await wait(`(() => {
+      const button = document.querySelector('[data-action="finish"]:enabled');
+      if (!button) return false;
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })()`, "finish remained unavailable or covered by the SAVE confirmation");
+    const beforeRelease = releases;
+    await click('[data-action="finish"]');
+    for (let retry = 0; releases === beforeRelease && retry < 100; retry++) await delay(50);
+    assert.equal(releases, beforeRelease + 1, await evaluate("document.querySelector('[data-preparation-toolbar]').innerText"));
+    await wait(`!document.querySelector(${JSON.stringify(input)}) &&
+      !document.querySelector('[data-action="recheck"]').hidden`, `release did not return to review for ${width}/T${point}/${code}`);
+    assert.equal(await evaluate(`Boolean(document.querySelector(${JSON.stringify(input)}))`), false);
+    assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true);
     await evaluate('localStorage.removeItem("isDarkMode")');
   }
   assert.ok(refreshes > 0);

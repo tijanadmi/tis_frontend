@@ -108,19 +108,20 @@ function Stacked({ top, bottom, commissionDuration = false }) {
   );
 }
 
-export default function MonthlyPreparationTable({ groups, tipd, commission, selected, onSelect, canEdit, onEdit, lov }) {
+export default function MonthlyPreparationTable({ groups, tipd, commission, selected, onSelect, showEditors, canEdit, onEdit, lov }) {
   const { showCommissionType, showCommissionDuration } = preparationItemValues(null, tipd, commission.sifra);
   const choiceIndex = Number(commission.sifra) - 1;
   const commissionName = preparationCommissionNames[choiceIndex];
 
   function choiceCell(event, item) {
     const value = event.izboriKomisija[choiceIndex];
-    const editable = canEdit && selected?.event === event && selected?.item === item &&
+    const editable = showEditors && selected?.event === event && selected?.item === item &&
       canEditPreparationField(commission.sifra, tipd, "event", "izborKomisije");
     return <td title={describePreparationChoice(value)}>
       {editable ? (
   <select
     aria-label="Избор активне комисије"
+    disabled={!canEdit}
     value={value === "0" || value === "1" ? value : ""}
     onClick={(e) => e.stopPropagation()}
     onKeyDown={(e) => e.stopPropagation()}
@@ -197,11 +198,11 @@ export default function MonthlyPreparationTable({ groups, tipd, commission, sele
             return event.stavke.map((item, index) => {
               const original = item.original;
               const { eventType, originalType, duration } = preparationItemValues(item, tipd, commission.sifra);
-              const selectedForEdit = canEdit && selected?.event === event && selected?.item === item;
+              const selectedForEdit = showEditors && selected?.event === event && selected?.item === item;
               const correction = item.korekcijePoKomisiji?.[commission.sifra];
               const editor = (field, value, originalValue) =>
                 selectedForEdit && canEditPreparationField(commission.sifra, tipd, "item", field)
-                  ? <CorrectionEditor field={field} correction={value} original={originalValue}
+                  ? <CorrectionEditor disabled={!canEdit} field={field} correction={value} original={originalValue}
                       changed={item.draftFields?.includes(field)} tipd={tipd}
                       lov={lov} onChange={(next) => onEdit(event, item.id_pi_dd, field, next)} />
                   : null;

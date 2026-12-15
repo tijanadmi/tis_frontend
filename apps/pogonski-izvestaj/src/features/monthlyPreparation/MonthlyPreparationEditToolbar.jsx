@@ -26,6 +26,7 @@ const Status = styled.div`
   display: flex;
   gap: .35rem .75rem;
   align-items: baseline;
+  min-block-size: 2lh;
   flex-wrap: wrap;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -102,7 +103,7 @@ export default function MonthlyPreparationEditToolbar({
     session.phase === "acquire_unknown" || session.code === "refresh_failed";
 
   return (
-    <Bar role="group" aria-label="Измене месечне припреме">
+    <Bar data-preparation-toolbar role="group" aria-label="Измене месечне припреме">
       <Actions>
         <EditButton data-action="start" type="button" size="small" disabled={saving || !session.canStart} onClick={session.start}>
           Започни измене
@@ -116,6 +117,13 @@ export default function MonthlyPreparationEditToolbar({
             (dirtyCount > 0 && ["editing", "verifying", "uncertain", "lost"].includes(session.phase)))} onClick={onFinish}>
           Заврши измене
         </EditButton>
+        <EditButton hidden={!canRecheck || saving} data-action="recheck" type="button" size="small" variation="secondary"
+          disabled={!canRecheck || saving} onClick={session.recheck}>Провери стање</EditButton>
+        {session.phase === "lost" && dirtyCount > 0 && <Button type="button" size="small" variation="secondary"
+          disabled={saving || !session.online} onClick={onRecoverLease}>Поново преузми закључавање</Button>}
+        {resolution && <Button type="button" size="small" variation="secondary" disabled={saving} onClick={onRecovery}>
+          {resolution.kind === "unknown" ? "Провери исход чувања" : "Упореди конфликт"}
+        </Button>}
       </Actions>
       <Status>
         <span role="status">
@@ -125,23 +133,11 @@ export default function MonthlyPreparationEditToolbar({
             <> · <Warning>Власник закључавања: {session.status.owner.fullName}</Warning></>}
         </span>
         <span role="status">Локално измењених поља: <ChangeCount>{dirtyCount}</ChangeCount>.</span>
-        {session.periodLocked && <DraftValidation>
+        <DraftValidation>
           <span aria-hidden="true">{invalidDraftMessage}</span>
           {draftError && <span role="alert">{draftError === "payload_too_large" ? "Нацрт прелази 20 MiB." : invalidDraftMessage}</span>}
-        </DraftValidation>}
+        </DraftValidation>
       </Status>
-      {(canRecheck && !saving || resolution || session.phase === "lost" && dirtyCount > 0) && <Actions>
-      {session.phase === "lost" && dirtyCount > 0 && <Button type="button" size="small" variation="secondary"
-        disabled={saving || !session.online} onClick={onRecoverLease}>Поново преузми закључавање</Button>}
-      {resolution && <Button type="button" size="small" variation="secondary" disabled={saving} onClick={onRecovery}>
-        {resolution.kind === "unknown" ? "Провери исход чувања" : "Упореди конфликт"}
-      </Button>}
-      {canRecheck && !saving && (
-        <Button type="button" size="small" variation="secondary" onClick={session.recheck}>
-          Провери стање
-        </Button>
-      )}
-      </Actions>}
     </Bar>
   );
 }
