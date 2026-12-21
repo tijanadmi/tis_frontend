@@ -124,6 +124,7 @@ async function runPage(t, navigation, production = false) {
             const reply = () => json({ period: { year, month }, locked: true, lockToken: "0123456789ABCDEF0123456789ABCDEF",
               expiresInSeconds: 300 }, request.method === "POST" ? 201 : 200);
             if (control.delayAcquire && path.endsWith("/lock")) control.resume = reply;
+            else if (path.endsWith("/heartbeat") && control.pauseHeartbeat) control.resumeHeartbeat = reply;
             else if (path.endsWith("/heartbeat") && holdHeartbeat) pendingHeartbeat = reply;
             else reply();
           });
@@ -229,6 +230,16 @@ async function runPage(t, navigation, production = false) {
       assert.deepEqual(control.calls.slice(-2), ["POST logout", "GET logout-status"]);
       return;
     }
+    control.switchTab = async (waitHidden) => {
+      const other = await client.send("Target.createTarget", { url: "about:blank" });
+      try {
+        await client.send("Target.activateTarget", other);
+        await waitHidden();
+        await client.send("Target.activateTarget", { targetId });
+      } finally {
+        await client.send("Target.closeTarget", other);
+      }
+    };
     return navigationScenarios({ t, send, evaluate, wait, click, control, port, base,
       conflict(value) { saveConflict = value; },
     });

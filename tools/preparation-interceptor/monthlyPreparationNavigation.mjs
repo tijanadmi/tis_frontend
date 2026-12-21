@@ -87,6 +87,83 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
   ` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 850, deviceScaleFactor: 1, mobile: false });
 
+  for (const stayFirst of [true, false]) {
+    await scenario("UI16 first pointer click after focus " + (stayFirst ? "stay" : "save"), async () => {
+      await open();
+      await edit();
+      await press(day);
+      await dialog();
+      const label = stayFirst ? "Остани" : "Сачувај и настави";
+      await wait("document.hasFocus()", "active document");
+      await evaluate(`(() => {
+        window.uiDialog = document.querySelector("dialog[open]");
+        window.uiTarget = [...uiDialog.querySelectorAll("button")].find(b => b.textContent === ${JSON.stringify(label)});
+        window.uiEvents = [];
+        for (const name of ["focus","blur","visibilitychange","pointerdown","click"])
+          window.addEventListener(name, e => uiEvents.push(name + ":" + (e.target === uiTarget)), true);
+      })()`);
+      const point = () => evaluate(`(() => {
+        const r = uiTarget.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`);
+      await wait("uiTarget && !uiTarget.disabled", "enabled decision");
+      const initial = await point();
+      const authCount = () => control.calls.filter(x => x === "GET get_user_by_token").length;
+      const before = authCount();
+      control.pauseHeartbeat = true;
+      control.resumeHeartbeat = null;
+      try {
+        await control.switchTab(() => wait("document.hidden", "background tab"));
+        await wait("!document.hidden && document.hasFocus()", "foreground tab");
+        await check(() => control.resumeHeartbeat);
+        await wait("document.querySelector('[data-action=save]').disabled", "lease recheck");
+        await go("/pogonski");
+        const pending = await point();
+        assert.ok(await evaluate("uiDialog.open && uiTarget.isConnected && uiDialog.querySelector('button').disabled"));
+        assert.equal(await evaluate("uiTarget.disabled"), !stayFirst);
+        assert.deepEqual(commands(), []);
+        const mouse = type => send("Input.dispatchMouseEvent", { ...initial, type, button: "left", clickCount: 1 });
+        const resume = async () => {
+          control.pauseHeartbeat = false;
+          control.resumeHeartbeat();
+          await ready(save);
+        };
+        if (!stayFirst) await resume();
+        await mouse("mousePressed");
+        if (!stayFirst) {
+          // Force a second lease check inside the enabled pointer gesture.
+          control.pauseHeartbeat = true;
+          control.resumeHeartbeat = null;
+          await evaluate("window.dispatchEvent(new Event('focus'))");
+          await check(() => control.resumeHeartbeat);
+          await wait("document.querySelector('[data-action=save]').disabled", "second recheck");
+        }
+        await resume();
+        await mouse("mouseReleased");
+        t.diagnostic(JSON.stringify({label, initial, pending, events: await evaluate("uiEvents"), auth: authCount() - before}));
+        assert.deepEqual(pending, initial);
+        assert.ok(await evaluate("uiEvents.includes('pointerdown:true') && uiEvents.includes('click:true')"));
+        assert.ok(authCount() > before);
+        if (stayFirst) {
+          await wait("!document.querySelector('dialog[open]')", "stay");
+          await at(prep);
+          await ready(save);
+          assert.equal(await evaluate(el(input) + ".value"), "01:30");
+          assert.deepEqual(commands(), []);
+          await press(day);
+          await discard();
+          await at("/dnevni");
+        } else {
+          await at("/dnevni");
+          assert.deepEqual(commands(), ["POST izmene", "POST release"]);
+        }
+      } finally {
+        if (control.pauseHeartbeat) control.resumeHeartbeat?.();
+        control.pauseHeartbeat = false;
+      }
+    });
+  }
+
   await scenario("A01 A02 direct URLs and fallback", async () => {
     for (const path of ["/", "/dnevni", "/pogonski", ...["mesecni", "dnevni", "pogonski"]
       .flatMap(group => [1, 2, 3, 4].map(i => "/" + group + "/t" + i)), prep]) {

@@ -157,7 +157,7 @@ export function MonthlyPreparationLeaveDialog({ canSave, saving, onSave, onDisca
     <Dialog title="Имате несачуване измене" onDismiss={onStay}>
       <p>Изаберите шта желите да урадите пре наставка.</p>
       <Actions>
-        {choices.includes("save") && <Button type="button" size="small" onClick={onSave}>Сачувај и настави</Button>}
+        <Button type="button" size="small" disabled={!choices.includes("save")} onClick={onSave}>Сачувај и настави</Button>
         <Button type="button" size="small" variation="secondary" disabled={!choices.includes("discard")}
           onClick={onDiscard}>Одбаци измене и настави</Button>
         <Button type="button" size="small" variation="secondary" disabled={!choices.includes("stay")} onClick={onStay}>Остани</Button>

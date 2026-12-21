@@ -167,7 +167,7 @@ O-2 opisuje kolačiće konkretnog zahteva. Rizik naknadnog refresh-a iz drugog t
 
 ## 91.7.E.3.3.A.2 – Korekcije posle revizije A.1
 
-Tehnička revizija E.3.3.A.1 je završena i prihvaćena. Korekcije E.3.3.A.2 su implementirane i lokalno automatizovano verifikovane. Prihvaćene su implementacija i lokalna automatizovana verifikacija E.3.3.A. Praktična verifikacija na poslovnom računaru predstoji. Faza E.3.3.A nije formalno zatvorena. E.3.3.B nije započeta.
+Tehnička revizija E.3.3.A.1 je završena i prihvaćena. Korekcije E.3.3.A.2 su implementirane i lokalno automatizovano verifikovane. Prihvaćene su implementacija i lokalna automatizovana verifikacija E.3.3.A. Na poslovnom računaru 21.12.2026. izvršen je 21 planirani test. Svi su funkcionalno uspešni. Prijavljen je UI-16. Predstoji ciljana praktična regresija. Faza E.3.3.A nije formalno zatvorena. E.3.3.B nije započeta.
 
 Važi sledeći tok umesto prethodnog opisa direktne provere korisnika i čišćenja tek po potvrdi. [Merenja i praktična provera](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md#e33a2).
 
@@ -195,3 +195,11 @@ Važi sledeći tok umesto prethodnog opisa direktne provere korisnika i čišće
 7. Veoma brze kombinacije Back/Forward zahtevaju dodatnu praktičnu proveru.
 
 Zaštita je lokalna za PGI dokument. Nema globalne revokacije ili koordinacije tabova. E.3.3.B i E.3.4 nisu započete.
+
+## E.3.3.A – stanje 21.12.2026.
+
+Na poslovnom računaru potvrđeni su izbori za nesačuvane izmene, brze konkurentne navigacije, odjava i oporavak kod nepotvrđenog RELEASE-a (C i D). U scenariju C provereni su i prestanak heartbeat-a i istek posle napuštanja ili nastavka odjave. [Praktični zapis i preostali testovi](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md#ui-16) razdvajaju poslovne dokaze od lokalne simulacije.
+
+UI-16 je povremeno zahtevao drugi klik po povratku fokusa. U lokalnoj reprodukciji ponovna potvrda zaključavanja privremeno uklanja mogućnost čuvanja. Uklanjanje samog dugmeta pomeralo je susedne akcije i prekidalo započet klik. U dijalogu za napuštanje dugme sada ostaje montirano i koristi disabled prema postojećim dozvoljenim akcijama. Bez promene kontrolera, autorizacije, provere zaključavanja, koordinatora ili pravila mutacija.
+
+R01–R07 ostaju otvoreni. Za R07 potvrđene su brze navigacione akcije u testiranom obimu. Nema posebnog zapisa o svim kombinacijama Back/Forward. Jedan vidljiv LOGOUT 200 ne dokazuje broj fizičkih prijema niti pokriva zakasnele odgovore. A29.4 ostaje statička ocena ponovljenog izvršavanja za isti kontekst, A36 ostaje ograničen na zajedničke komponente, transport i buildove. Za formalno zatvaranje predlažu se ciljani poslovni testovi iz vodiča, pregled nalaza i izričito odobrenje.

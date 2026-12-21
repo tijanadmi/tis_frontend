@@ -451,7 +451,7 @@ Za ručnu proveru ponoviti direktne rute, Back/Forward u oba smera, portal u ist
 
 ## E.3.3.A.2
 
-Tehnička revizija E.3.3.A.1 je završena i prihvaćena. Korekcije E.3.3.A.2 su implementirane i lokalno automatizovano verifikovane. Prihvaćene su implementacija i lokalna automatizovana verifikacija E.3.3.A. Praktična verifikacija na poslovnom računaru predstoji. Faza E.3.3.A nije formalno zatvorena. E.3.3.B nije započeta.
+Tehnička revizija E.3.3.A.1 je završena i prihvaćena. Korekcije E.3.3.A.2 su implementirane i lokalno automatizovano verifikovane. Prihvaćene su implementacija i lokalna automatizovana verifikacija E.3.3.A. Na poslovnom računaru 21.12.2026. izvršen je 21 planirani test. Svi su funkcionalno uspešni. Prijavljen je UI-16. Predstoji ciljana praktična regresija. Faza E.3.3.A nije formalno zatvorena. E.3.3.B nije započeta.
 
 Prethodni FAIL po kriterijumu jednog fizičkog prijema ostaje u istoriji. U A.1 lokalni Chrome na HTTP i HTTPS preko HTTP/1.1 bez proxy-ja ponovio je isporuku pre zaglavlja. U PGI je zabeleženo šest korišćenih veza i jedna nova. U izolovanom testu bez korišćenih veza bio je jedan prijem, sa dve korišćene tri. Pre zaglavlja sintetički kolačići su ostajali, posle zaglavlja mogli su već biti obrisani. Zakasneli odgovor odjave obrisao je i noviji par. Zato K-05 meri svaki nivo posebno.
 
@@ -479,4 +479,64 @@ A29.1 PASS jedan fetch po odluci. A29.2 PASS bez automatskog ponavljanja iz apli
 
 ### Praktična provera na poslovnom računaru
 
-NOT RUN. U testnom okruženju ponoviti pet kombinacija kolačića, odloženi refresh, prekide pre i posle zaglavlja i ručnu proveru. Porediti pet brojača kroz instalirani proxy i dostupne protokole, bez beleženja tajni. Proveriti Domain, Path, Secure, HttpOnly i SameSite. Odvojeno ispitati kasni refresh u drugom tabu i kasni logout uz novu prijavu. Ponoviti brze Back/Forward kombinacije uz lokalni dijalog, konflikt, nepoznat SAVE i RELEASE, proveriti istoriju, keš i prijavu. U ostale četiri aplikacije praktično proveriti prijavu, obnovu, portal i odjavu. [Sedam otvorenih rizika i granice zaštite](MONTHLY_PREPARATION_EDITING_PLAN.md#otvoreni-rizici-pre-produkcije) ostaju na snazi.
+Raniji predlog pre provere 21.12.2026. Aktuelni obim i preostali koraci su ispod. U testnom okruženju ponoviti pet kombinacija kolačića, odloženi refresh, prekide pre i posle zaglavlja i ručnu proveru. Porediti pet brojača kroz instalirani proxy i dostupne protokole, bez beleženja tajni. Proveriti Domain, Path, Secure, HttpOnly i SameSite. Odvojeno ispitati kasni refresh u drugom tabu i kasni logout uz novu prijavu. Ponoviti brze Back/Forward kombinacije uz lokalni dijalog, konflikt, nepoznat SAVE i RELEASE, proveriti istoriju, keš i prijavu. U ostale četiri aplikacije praktično proveriti prijavu, obnovu, portal i odjavu. [Sedam otvorenih rizika i granice zaštite](MONTHLY_PREPARATION_EDITING_PLAN.md#otvoreni-rizici-pre-produkcije) ostaju na snazi.
+
+## UI-16
+
+### Poslovni računar, 21.12.2026. – dostavljeni rezultati E.3.3.A
+
+Stvarni frontend i backend, Oracle testna baza, jul 2099, korisnik komisije ZAM. Izvršen je 21 planirani test. Svi su funkcionalno uspešni, uz povremeni drugi klik na „ОСТАНИ“ ili „САЧУВАЈ И НАСТАВИ“ posle povratka fokusa. Rezultati su grupni. Nisu dodeljeni retroaktivni identifikatori.
+
+Potvrđeni su kontrolisani odlazak iz pripreme, očuvanje lokalnih izmena pri ostanku, odbacivanje ili čuvanje uz nastavak navigacije i kontrolisana odjava. Brze višestruke namere u proverenim scenarijima nisu duplirale mutacije. Network je potvrdio uspešne SAVE, RELEASE, ACQUIRE i LOGOUT. Ponovno učitavanje potvrdilo je sačuvane izmene. Među oznakama u OPIS-u bile su TEST_NAV_SAVE, TEST_LOGOUT_SAVE i TEST_RAPID_NAV_SAVE.
+
+| preparation-interceptor | intercepted | forwarded | backendStatus | interrupted |
+| --- | ---: | ---: | --- | --- |
+| C | 1 | 0 | null | true |
+| D | 1 | 1 | 204 | true |
+
+- C. Dijalog „Ослобађање закључавања није потврђено“ nije prijavio uspeh. Mogući su ostanak, eksplicitna provera bez ponavljanja RELEASE-a, ručni pokušaj oslobađanja i odlazak uz upozorenje da zaključavanje može trajati do isteka. Posle isteka novi ACQUIRE je vratio 201, redovni RELEASE 204, a kontrolni SELECT nije vratio redove.
+- D. Backend je oslobodio zaključavanje, a frontend zbog izgubljene potvrde prikazao isti dijalog. Posle eksplicitne provere i nastavka korisnik je stigao na početnu stranicu mesečnog izveštaja.
+- C pri odjavi. Ponuđeni su „ОСТАНИ“, „ПРОВЕРИ ПОНОВО“ i „НАСТАВИ ОДЈАВУ“. Izbor nastavka uz upozorenje doveo je do jednog vidljivog LOGOUT 200 i stranice za prijavu TIS portala. Nije uočeno automatsko ponavljanje RELEASE-a. Posle ponovne prijave jul 2099. bio je slobodan u režimu pregleda.
+
+Oracle provere 21.12.2026. potvrdile su da se napušteno zaključavanje više nije produžavalo.
+
+| Tok C | Poslednji heartbeat | Istek | AKTIVNO | ISTEKLO |
+| --- | --- | --- | --- | --- |
+| Napuštanje stranice | 14:10:42 | 14:15:42 | 14:12:49 | 14:20:59 |
+| Nastavak odjave | 14:32:14 | 14:37:14 | 14:34:51 | 14:38:17 |
+
+### Lokalna reprodukcija i korekcija
+
+Chromium, simulirani API, stvarna promena aktivnog taba i CDP miš. Povratak izaziva visibilitychange i focus, GET korisnika i ponovnu potvrdu lease-a. Dok je heartbeat zadržan, confirmLease privremeno uklanja potvrdu, faza postaje uncertain i canSave je false. Pre izmene se dugme za čuvanje uklanjalo iz DOM-a. Centar „Остани“ pomerio se sa x=722,10 na 572,45 i klik na prvobitnom mestu je promašio. Prethodno dugme za čuvanje izgubilo je geometriju. Dodatni simulirani focus između pritiska i otpuštanja miša uz završen heartbeat pre otpuštanja prekinuo je klik na zamenjenom elementu. Oba slučaja su reprodukovana zasebno. Nema dokaza o resetovanju namere ili ponovnom montiranju celog dijaloga.
+
+Korekcija zadržava dugme za čuvanje i onemogućava ga istim pravilom koje je ranije upravljalo njegovim prikazom. Klik dok je čuvanje onemogućeno ne čeka u redu. Nema tajmera ili ponavljanja. Posle izmene centri su stabilni na x=722,10 i 408,33. Prvi klik na „Остани“ zadržava 01:30 bez mutacija. Prvi klik na omogućeno čuvanje daje jedan SAVE pa jedan RELEASE i prvobitni dnevni izveštaj uprkos pokušaju prelaska na pogonski. U oba testa provereni su auth GET, ista otvorena instanca dijaloga i ciljni element za pointerdown i click. Stvarni Alt+Tab na poslovnom računaru ostaje za potvrdu.
+
+Završna lokalna provera 21.12.2026. PASS 70/70 Node i interceptor, 24/24 full-page Chromium po Node brojaču sa roditeljskom grupom i 5/5 buildova. G.3 obuhvata geometriju i prvi klik uz heartbeat, validaciju trajanja VN/DV za T1–T3 i toolbar u svetloj širokoj i tamnoj užoj varijanti (UI13–15). Prošli su konflikt, nepoznat SAVE, obnova posle 401 bez ponavljanja, nepotvrđen RELEASE i odjava. A29 pre svih zaglavlja ponovo je dao 1 fetch, 1 CDP, 7 prijema, 1 GET statusa i 0 obnova. Nema završnih FAIL ili BLOCKED. Praktična provera korekcije je NOT RUN.
+
+### Predlog za zatvaranje E.3.3.A – NOT RUN
+
+Sledeće oznake važe samo za buduće provere. Predlog je da svih pet bude obavezno. Ukupno 40 min uključujući 5 min pripreme. Na poslovnom računaru proveriti verziju sa korekcijom, koristiti ZAM, testni jul 2099. i odobrenu testnu stavku sa promenljivim OPIS-om. Zabeležiti početnu vrednost, istoriju i stanje zaključavanja samo čitanjem. Uključiti Network Preserve log, interceptor OFF. Ne brisati prethodne podatke. Za svaki novi SAVE koristiti prepoznatljivu dopunu na namenskoj stavci. Beležiti cilj, status dugmeta u trenutku klika, broj zahteva, ishod i vreme. Ako se pojavi nepoznat ishod, prekinuti korake i proveriti stanje bez ponavljanja upisa.
+
+| ID i vreme | Cilj i dodatni preduslov | Koraci i očekivanje | Network | Oracle, samo čitanje |
+| --- | --- | --- | --- | --- |
+| A-UI16-01 · 6 min | Ostani, aktivna izmena OPIS-a | Izabrati dnevni izveštaj, preći u TOAD i nazad preko Alt+Tab, odmah jednom kliknuti „ОСТАНИ“. Ponoviti iz drugog taba i u užem prozoru. Dijalog se zatvara, draft, URL i editor ostaju. | Pratiti auth i heartbeat, bez SAVE, RELEASE ili LOGOUT. | Isti aktivan lock, bez promene OPIS-a i istorije. |
+| A-UI16-02 · 8 min | SAVE i prvi cilj, važeći draft | Izabrati dnevni izveštaj, promeniti tab i vratiti se. Dok je dijalog otvoren pokušati Back. Jednom kliknuti omogućeno čuvanje. Sačekati prvi cilj, pa ponovo učitati pripremu. | Jedan uspešan SAVE pa jedan RELEASE, bez LOGOUT. Pre potvrda nema odlaska. | Proveriti dopunu OPIS-a, jednu odgovarajuću promenu u istoriji i odsustvo lock-a. |
+| A-UI16-03 · 7 min | Privremena zabrana i stabilan raspored, novi draft | Uključiti usporenje mreže u DevTools. Otvoriti promenu meseca, promeniti tab i vratiti se. Tokom provere pokušati klik na onemogućeno čuvanje. Po potvrdi proveriti da nema naknadne akcije, izabrati Ostani. Vratiti normalnu mrežu. | Vidljiv heartbeat u toku, nema mutacija draft-a ni RELEASE ili LOGOUT. Ako blokada nije opažena, evidentirati BLOCKED. | Lock i dalje pripada testnoj sesiji, bez nove promene podataka. |
+| A-UI16-04 · 6 min | Odbacivanje i istorija, postojeći draft i prethodna ruta | Otvoriti Back, vratiti fokus iz druge aplikacije, jednom izabrati odbacivanje. Proveriti prvobitni cilj i Forward nazad na pripremu bez draft-a. | Jedan RELEASE bez SAVE i LOGOUT. | Nema lock-a ni nove istorije, OPIS je prethodno sačuvan. |
+| A-UI16-05 · 8 min | Odjava, novi važeći draft | Otvoriti odjavu, Alt+Tab, Ostani. Ponovo otvoriti odjavu, promeniti tab, vratiti se i jednom izabrati omogućeno čuvanje. Proveriti prijavu portala i posle prijavljivanja učitati period. | Prvi izbor bez mutacija. Zatim po jedan aplikativni SAVE, RELEASE i LOGOUT tim redom. | Jedna odgovarajuća promena, očekivani OPIS, nema lock-a. |
+
+Za zatvaranje pregledati rezultate, razrešiti eventualni FAIL ili BLOCKED i pribaviti posebno odobrenje. Ostalih 21 provera ne ponavlja se u celini.
+
+### Kasnije provere – izvan procene za A, sve NOT RUN
+
+Predložene procene podrazumevaju pripremljeno izolovano okruženje i odobrene scenarije. Nisu uslov za zatvaranje A.
+
+| ID i procena | Preduslov, cilj i postupak | Očekivanje i Network | Oracle |
+| --- | --- | --- | --- |
+| B-AUTH-01 · 20 min | Tek posle odobrenja i implementacije B. Sa testnim identitetima i draft-om izazvati istek prijave, sprovesti odobreni oporavak pa proveriti promenu identiteta. | Proveriti 401, obnovu i identitet po budućem ugovoru, bez automatskog SAVE-a ili otkrivanja tuđeg draft-a. | Proveriti vlasnika lock-a i odsustvo nenamernog upisa. |
+| INT-01 · 25 min | E.3.4, posle integracije. Iz portala otvoriti PGI, rešiti draft, vratiti se u portal i proveriti prijavu, obnovu i odjavu u ostale četiri aplikacije. | Pratiti rute, auth i logout u svakoj aplikaciji, bez neželjenog PGI toka ili duplih mutacija. | Proveriti očekivanu istoriju i završetak PGI zaključavanja. |
+| PRE-01 · 30 min | R01–R02, izolovana dva taba i kontrola odlaganja. Odvojeno pustiti stari refresh posle odjave i stari logout posle nove prijave. | Porediti redosled odgovora, Set-Cookie bez vrednosti i stanje sesije. Povratak stare ili gubitak nove sesije zahteva odluku pre produkcije. | Nije potrebna za kolačiće. |
+| PRE-02 · 35 min | R03–R05, testni proxy i podržani protokoli. Ponoviti pet kombinacija kolačića i prekide pre i posle zaglavlja. | Uporediti pet A29 brojača i atribute kolačića, HTTP/1.1, HTTP/2 i HTTP/3 gde su dostupni. Bez aplikativnog retry-ja, beležiti fizičke prijeme. | Uporediti poslovno stanje pre i posle ponovljene isporuke u istom kontekstu. |
+| PRE-03 · 15 min | R07, istorija sa rutama u oba smera i draft. Više puta brzo smenjivati Back/Forward tokom lokalne odluke, odustati, zatim ponoviti uz nastavak. | Očuvani indeks i prvi cilj, bez naknadne druge namere. Brojati SAVE i RELEASE prema odluci. | Proveriti broj promena i lock prema odluci. |
+
+R06 pokriva INT-01. Za R01 i R02 ostaju potrebne zasebna analiza i odluka čak i ako pojedinačni pokušaj ne reprodukuje problem.
