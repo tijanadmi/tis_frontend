@@ -203,3 +203,11 @@ Na poslovnom računaru potvrđeni su izbori za nesačuvane izmene, brze konkuren
 UI-16 je povremeno zahtevao drugi klik po povratku fokusa. U lokalnoj reprodukciji ponovna potvrda zaključavanja privremeno uklanja mogućnost čuvanja. Uklanjanje samog dugmeta pomeralo je susedne akcije i prekidalo započet klik. U dijalogu za napuštanje dugme sada ostaje montirano i koristi disabled prema postojećim dozvoljenim akcijama. Bez promene kontrolera, autorizacije, provere zaključavanja, koordinatora ili pravila mutacija.
 
 R01–R07 ostaju otvoreni. Za R07 potvrđene su brze navigacione akcije u testiranom obimu. Nema posebnog zapisa o svim kombinacijama Back/Forward. Jedan vidljiv LOGOUT 200 ne dokazuje broj fizičkih prijema niti pokriva zakasnele odgovore. A29.4 ostaje statička ocena ponovljenog izvršavanja za isti kontekst, A36 ostaje ograničen na zajedničke komponente, transport i buildove. Za formalno zatvaranje predlažu se ciljani poslovni testovi iz vodiča, pregled nalaza i izričito odobrenje.
+
+## E.3.3.A – završena i prihvaćena 22.12.2026.
+
+**UI-16 je otklonjena i automatizovano i praktično verifikovana.** Poslovni ciklusi su prošli 21/21 (21.12.) i 5/5 (22.12.). Ranije odobrena automatizacija je 70/70 Node i interceptor, 24/24 Chromium i 5/5 produkcijskih buildova. Testovi nisu ponavljani 22.12. [Završni praktični zapis](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md#e33a--završna-praktična-verifikacija-ui-16-22122026)
+
+R01–R07 ostaju otvoreni. Za R07 potvrđeni su Back/Forward i očuvanje prvog odredišta uz konkurentnu Back akciju. Zatvaranje rizika i dalje zahteva PRE-03, uključujući višestruko brzo smenjivanje u oba smera i proveru indeksa i prvog cilja pri odustajanju i nastavku. Ostaju ograničenja A29.4 i A36, kao i provere kasnih refresh i logout odgovora, transportnog ponavljanja, produkcijskog HTTPS-a, proxy-ja, HTTP/2 i HTTP/3 i praktične regresije drugih TIS aplikacija.
+
+E.3.3.B je sledeća planirana faza i nije započeta. E.3.4 nije započeta. Tačka 91.7 ostaje otvorena. Zatvaranje A odnosi se na verifikovani obim i ne odobrava produkcijsko puštanje.

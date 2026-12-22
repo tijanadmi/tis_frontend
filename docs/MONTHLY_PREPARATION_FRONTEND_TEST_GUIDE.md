@@ -511,11 +511,11 @@ Chromium, simulirani API, stvarna promena aktivnog taba i CDP miš. Povratak iza
 
 Korekcija zadržava dugme za čuvanje i onemogućava ga istim pravilom koje je ranije upravljalo njegovim prikazom. Klik dok je čuvanje onemogućeno ne čeka u redu. Nema tajmera ili ponavljanja. Posle izmene centri su stabilni na x=722,10 i 408,33. Prvi klik na „Остани“ zadržava 01:30 bez mutacija. Prvi klik na omogućeno čuvanje daje jedan SAVE pa jedan RELEASE i prvobitni dnevni izveštaj uprkos pokušaju prelaska na pogonski. U oba testa provereni su auth GET, ista otvorena instanca dijaloga i ciljni element za pointerdown i click. Stvarni Alt+Tab na poslovnom računaru ostaje za potvrdu.
 
-Završna lokalna provera 21.12.2026. PASS 70/70 Node i interceptor, 24/24 full-page Chromium po Node brojaču sa roditeljskom grupom i 5/5 buildova. G.3 obuhvata geometriju i prvi klik uz heartbeat, validaciju trajanja VN/DV za T1–T3 i toolbar u svetloj širokoj i tamnoj užoj varijanti (UI13–15). Prošli su konflikt, nepoznat SAVE, obnova posle 401 bez ponavljanja, nepotvrđen RELEASE i odjava. A29 pre svih zaglavlja ponovo je dao 1 fetch, 1 CDP, 7 prijema, 1 GET statusa i 0 obnova. Nema završnih FAIL ili BLOCKED. Praktična provera korekcije je NOT RUN.
+Završna lokalna provera 21.12.2026. PASS 70/70 Node i interceptor, 24/24 full-page Chromium po Node brojaču sa roditeljskom grupom i 5/5 buildova. G.3 obuhvata geometriju i prvi klik uz heartbeat, validaciju trajanja VN/DV za T1–T3 i toolbar u svetloj širokoj i tamnoj užoj varijanti (UI13–15). Prošli su konflikt, nepoznat SAVE, obnova posle 401 bez ponavljanja, nepotvrđen RELEASE i odjava. A29 pre svih zaglavlja ponovo je dao 1 fetch, 1 CDP, 7 prijema, 1 GET statusa i 0 obnova. Nema završnih FAIL ili BLOCKED. Praktična provera korekcije tada je još bila NOT RUN.
 
-### Predlog za zatvaranje E.3.3.A – NOT RUN
+### Plan koji je prethodio završnoj proveri 22.12.2026.
 
-Sledeće oznake važe samo za buduće provere. Predlog je da svih pet bude obavezno. Ukupno 40 min uključujući 5 min pripreme. Na poslovnom računaru proveriti verziju sa korekcijom, koristiti ZAM, testni jul 2099. i odobrenu testnu stavku sa promenljivim OPIS-om. Zabeležiti početnu vrednost, istoriju i stanje zaključavanja samo čitanjem. Uključiti Network Preserve log, interceptor OFF. Ne brisati prethodne podatke. Za svaki novi SAVE koristiti prepoznatljivu dopunu na namenskoj stavci. Beležiti cilj, status dugmeta u trenutku klika, broj zahteva, ishod i vreme. Ako se pojavi nepoznat ishod, prekinuti korake i proveriti stanje bez ponavljanja upisa.
+Tabela čuva prvobitni plan. Ishodi izvršavanja su u završnom zapisu ispod. Ukupno 40 min uključujući 5 min pripreme. Na poslovnom računaru proveriti verziju sa korekcijom, koristiti ZAM, testni jul 2099. i odobrenu testnu stavku sa promenljivim OPIS-om. Zabeležiti početnu vrednost, istoriju i stanje zaključavanja samo čitanjem. Uključiti Network Preserve log, interceptor OFF. Ne brisati prethodne podatke. Za svaki novi SAVE koristiti prepoznatljivu dopunu na namenskoj stavci. Beležiti cilj, status dugmeta u trenutku klika, broj zahteva, ishod i vreme. Ako se pojavi nepoznat ishod, prekinuti korake i proveriti stanje bez ponavljanja upisa.
 
 | ID i vreme | Cilj i dodatni preduslov | Koraci i očekivanje | Network | Oracle, samo čitanje |
 | --- | --- | --- | --- | --- |
@@ -540,3 +540,36 @@ Predložene procene podrazumevaju pripremljeno izolovano okruženje i odobrene s
 | PRE-03 · 15 min | R07, istorija sa rutama u oba smera i draft. Više puta brzo smenjivati Back/Forward tokom lokalne odluke, odustati, zatim ponoviti uz nastavak. | Očuvani indeks i prvi cilj, bez naknadne druge namere. Brojati SAVE i RELEASE prema odluci. | Proveriti broj promena i lock prema odluci. |
 
 R06 pokriva INT-01. Za R01 i R02 ostaju potrebne zasebna analiza i odluka čak i ako pojedinačni pokušaj ne reprodukuje problem.
+
+## E.3.3.A – završna praktična verifikacija UI-16, 22.12.2026.
+
+**E.3.3.A je završena i prihvaćena. UI-16 je otklonjena i automatizovano i praktično verifikovana.** Poslovni računar sa Oracle testnom bazom koristio je frontend `2c71a33a3f4d5c60e77957fb63f01260179fca6c` i backend `3435b8b2b7bc3a0c636bf58b9fd4f8f1ff2560f9`. Frontend je ažuriran sa `git merge --ff-only origin/main` uz očuvane lokalne izmene u `package.json` i `package-lock.json`.
+
+Testiran je jul 2099, RUN_ID `20261221122515`, T1, ZAM (ID_S_KOM 2, ID_KOR 311, ID_USER 1), stavka 1113002 (ID1 91, ID2 2). Početni inventar bio je 6 grupa i 7 stavki. Stavka je imala 5 istorijskih zapisa, poslednji ID 205 i DATIZM 21.12.2026. 13:39:58. Početni OPIS sadržao je `TEST_91_5_B4 item`, `TEST_NAV_SAVE`, `TEST_LOGOUT_SAVE` i `TEST_RAPID_NAV_SAVE`. Istekli ZAM lock je zatečen i ostavljen postojećem toku aplikacije.
+
+| Test | Rezultat | Praktični i SQL nalaz |
+|---|---|---|
+| A-UI16-01 | **PASS** | Posle povratka iz TOAD-a, drugog Chrome taba i u užem prozoru dugmad su zadržala položaj. Prvi klik na „ОСТАНИ“ zatvorio je dijalog i zadržao draft, stranicu i aktivni lock. Bez uočenog SAVE, RELEASE ili LOGOUT zahteva. OPIS i DATIZM isti, `TEST_UI16_STAY` odsutan, 5 istorijskih zapisa, poslednji ID 205. |
+| A-UI16-02 | **PASS** | Stvarno izabrano i potvrđeno odredište bio je mesečni izveštaj. Konkurentni Back posle povratka iz drugog taba očuvao je dijalog, draft i prvi cilj. Prvi klik je dao vidljivi SAVE 200 → RELEASE 204 i prelazak na prvi cilj. Bez uočenog LOGOUT-a ili ponovljenog SAVE-a. `TEST_UI16_SAVE` je upisan uz očuvan prethodni sadržaj. DATIZM 22.12.2026. 13:58:57, istorija 6 zapisa, novi ID 206, ID_OPERACIJE `ecd4600d-573f-422c-b47c-da8bc2c9cee4`, istorijski DATIZM 13:58:57.214328 +01:00. Lock uklonjen. |
+| A-UI16-03 | **PASS** | Na 3G, po povratku iz drugog taba, dugme za čuvanje ostalo je vidljivo i privremeno nedostupno, uz kursor precrtanog kruga. Ostale komande zadržale su položaj, dijalog je ostao otvoren i mesec je ostao jul. Klik nije poslao SAVE ni naknadno automatsko čuvanje. Heartbeat 200, „ОСТАНИ“ očuvao draft i uređivanje, mreža vraćena na No throttling. OPIS i DATIZM isti, `TEST_UI16_DISABLED` odsutan, 6 istorijskih zapisa, poslednji ID 206, lock aktivan. |
+| A-UI16-04 | **PASS** | Posle Back i povratka iz TOAD-a prvi klik na odbacivanje poslao je vidljivi RELEASE 204. Bez uočenog SAVE-a ili LOGOUT-a. Back je otvorio mesečni izveštaj, Forward pripremu sa podrazumevanim novembrom 2026. Taj izbor perioda je prihvaćen u obimu testa. Dva otkazana GET-a praćena su uspešnim GET 200. OPIS i DATIZM isti, 6 istorijskih zapisa, poslednji ID 206, lock uklonjen. |
+| A-UI16-05 | **PASS** | Posle Alt+Tab prvi klik na „ОСТАНИ“ otkazao je odjavu i sačuvao prijavu, draft i uređivanje. U ponovljenom toku prvi klik na čuvanje dao je vidljivi SAVE 200 → RELEASE 204 → LOGOUT 200 i otvorio prijavu portala. Renew_access 200 zabeležen je pre čuvanja i odjave. Posle LOGOUT-a nisu uočeni refresh ni ponavljanje mutacija. `TEST_UI16_LOGOUT` je upisan uz očuvan prethodni sadržaj. DATIZM 22.12.2026. 14:45:15, istorija 7 zapisa, novi ID 301, ID_OPERACIJE `a98f3811-9047-4f40-83a7-63f060b686ae`, istorijski DATIZM 14:45:15.798901 +01:00. Lock uklonjen. |
+
+A-UI16-03 je praktično vizuelno opažanje. Precizne koordinate i DOM disabled atribut pokriveni su ranijom automatizacijom. Network panel prikazuje vidljive zahteve. A29 ograničenje o mogućem transportnom ponavljanju i statički obuhvat A29.4 ostaju merodavni. A36 pokriva zajedničke komponente, transport i buildove, uz otvorenu praktičnu regresiju drugih aplikacija.
+
+Završni nezavisni SELECT za jul potvrdio je PI_DDD 6, PI_DD 7, PI_DDD_HIST 0, PI_DD_HIST 7 i PI_MM_LOCK 0, ukupno **20 redova**. Završni DATIZM je 22.12.2026. 14:45:15. Dva nova istorijska zapisa pripadaju OPIS-u stavke 1113002. Završni OPIS:
+
+```text
+TEST_91_5_B4 item
+TEST_NAV_SAVE
+TEST_LOGOUT_SAVE
+TEST_UI16_SAVE
+TEST_RAPID_NAV_SAVE
+TEST_UI16_LOGOUT
+```
+
+Fixture `2099-07 / 20261221122515` je **namerno zadržan** za moguće praktično testiranje E.3.3.B. Pre upotrebe snimiti novo početno stanje i potvrditi pogodnost za odobrene scenarije. Nakon završetka korišćenja izvršiti kontrolisano čišćenje.
+
+Zbirno: poslovne provere 21.12. **21/21 PASS**, 22.12. **5/5 PASS**. Ranije odobrene automatizovane provere: Node i interceptor **70/70 PASS**, Chromium **24/24 PASS**, produkcijski buildovi **5/5 PASS**. Automatizacija nije ponavljana 22.12. U završnoj praktičnoj proveri nisu uočeni novi funkcionalni nedostaci.
+
+R07 pokriva današnji Back/Forward i očuvanje prvog cilja uz konkurentnu Back akciju. PRE-03 ostaje otvoren za višestruko brzo smenjivanje Back/Forward u oba smera, uz proveru indeksa i prvog cilja pri odustajanju i nastavku. R01–R07 ostaju otvoreni. Zatvaranje A odnosi se na verifikovani obim i ne odobrava produkcijsko puštanje. E.3.3.B je sledeća planirana faza i nije započeta. E.3.4 nije započeta. Tačka 91.7 ostaje otvorena.
