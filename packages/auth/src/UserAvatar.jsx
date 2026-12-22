@@ -21,9 +21,13 @@ const StyledUserAvatar = styled.div`
 //   outline: 2px solid var(--color-grey-100);
 // `;
 
-function UserAvatar() {
+function CurrentUserAvatar() {
   const { user } = useUser();
-  const fullName = user.full_name;
+  return <AvatarName user={user} />;
+}
+
+function AvatarName({ user }) {
+  const fullName = user?.full_name;
 
   return (
     <StyledUserAvatar>
@@ -33,4 +37,6 @@ function UserAvatar() {
   );
 }
 
-export default UserAvatar;
+export default function UserAvatar({ confirmedUser }) {
+  return confirmedUser ? <AvatarName user={confirmedUser} /> : <CurrentUserAvatar />;
+}

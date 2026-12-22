@@ -211,3 +211,13 @@ R01–R07 ostaju otvoreni. Za R07 potvrđene su brze navigacione akcije u testir
 R01–R07 ostaju otvoreni. Za R07 potvrđeni su Back/Forward i očuvanje prvog odredišta uz konkurentnu Back akciju. Zatvaranje rizika i dalje zahteva PRE-03, uključujući višestruko brzo smenjivanje u oba smera i proveru indeksa i prvog cilja pri odustajanju i nastavku. Ostaju ograničenja A29.4 i A36, kao i provere kasnih refresh i logout odgovora, transportnog ponavljanja, produkcijskog HTTPS-a, proxy-ja, HTTP/2 i HTTP/3 i praktične regresije drugih TIS aplikacija.
 
 E.3.3.B je sledeća planirana faza i nije započeta. E.3.4 nije započeta. Tačka 91.7 ostaje otvorena. Zatvaranje A odnosi se na verifikovani obim i ne odobrava produkcijsko puštanje.
+
+## E.3.3.B — zaštita tokom prekida prijave
+
+PGI priprema koristi posebnu granicu pristupa i sveže potvrđuje centralnog korisnika, aktivni profil i komisiju. Dok je provera nepouzdana, draft i stanje operacija ostaju u memoriji, poslovni prikaz i dijalozi su sklonjeni, a upiti i heartbeat pauzirani. Pre povratka mogućnosti upisa proverava se isti identitet i potvrđuje lease. Istek vodi na eksplicitno ponovno preuzimanje i proveru originala. Definitivni gubitak ili promena identiteta uklanjaju prethodnu stranicu i keš. Ranije poslate mutacije mogu završiti i tokom prekida. Njihov odgovor ili postojeći tok oporavka određuje status operacije.
+
+Provera svežeg identiteta je dodatni korak pre slanja PGI mutacije i pre prihvatanja poslovnog GET odgovora. Ponovljeni GET iz zajedničkog klijenta za pripremu zamenjen je proverom i ponovnim aktiviranjem upita nakon oporavka. Ostale aplikacije koriste zajednički klijent. Uloga, profil i komisija potvrđuju se klijentskim pozivima, dok serverske provere ostaju merodavne za pojedinačan zahtev. Uzastopni klijentski pozivi nemaju atomsku vezu sa kolačićima koje drugi tab može promeniti između zahteva. Postojeća ograničenja A29.4, A36, PRE-03 i R01–R07 ostaju evidentirana.
+
+Kontrolisana reprodukcija A → B → A dovela je do obaveznog serverskog vezivanja poslovnih zahteva. Klijent uz poslovni zahtev šalje `X-PGI-Preparation-Identity: ID_USER:ID_KOR:ID_S_KOM` iz konteksta operacije. Endpoint za komisije služi inicijalnoj proveri i oglašava `identityBindingVersion: 1`. Odgovor `409 preparation_identity_mismatch` odmah zaključava prikaz i pokreće svežu proveru, bez ponavljanja odbijene mutacije. Klijent odbija rad sa backendom koji ne oglašava ugovor. RELEASE poredi centralnog vlasnika uz period i token, bez zahteva za aktivnim PGI profilom. Vodič sadrži rezultate B01–B40 i postupak koordinisanog uvođenja.
+
+E.3.3.B čeka pregled i praktičnu verifikaciju. Tačka 91.7 ostaje otvorena.

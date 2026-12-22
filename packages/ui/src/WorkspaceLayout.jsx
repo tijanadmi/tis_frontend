@@ -15,8 +15,8 @@ const PortalLink = styled.a`margin-top:auto;width:5.4rem;height:4.8rem;color:var
 const Main = styled.main`background:var(--color-grey-200);padding:4rem 4.8rem 6.4rem;overflow:auto;`;
 const Container = styled.div`max-width:300rem;margin:0 auto;display:flex;flex-direction:column;gap:3.2rem;`;
 
-export default function WorkspaceLayout({ navigation, onPortal, onLogout }) {
-  return <Shell><Header onLogout={onLogout} /><Sidebar><Brand href={portalUrl()} onClick={onPortal} aria-label="ТИС портал">TIS</Brand><Nav>{navigation.map((item) =>
+export default function WorkspaceLayout({ navigation, onPortal, onLogout, confirmedUser }) {
+  return <Shell><Header confirmedUser={confirmedUser} onLogout={onLogout} /><Sidebar><Brand href={portalUrl()} onClick={onPortal} aria-label="ТИС портал">TIS</Brand><Nav>{navigation.map((item) =>
     <NavigationItem key={item.to}><Item to={item.to} end={item.end} aria-label={item.label}>{item.icon}</Item><Tooltip>{item.label}</Tooltip></NavigationItem>)}</Nav>
     <PortalLink href={portalUrl()} onClick={onPortal} aria-label="Почетни мени"><HiOutlineHome /><Tooltip>Почетни мени</Tooltip></PortalLink></Sidebar><Main><Container><Outlet /></Container></Main></Shell>;
 }

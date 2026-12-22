@@ -37,6 +37,13 @@ export function ensureFreshAccess() {
   return refreshInFlight ?? (accessExpiry > Date.now() + 15_000 ? Promise.resolve(true) : refreshAccess());
 }
 
+// PGI can distinguish a definitive rejection from an interrupted renewal.
+export function refreshAccessOutcome() {
+  if (logoutStarted) return Promise.resolve("logout");
+  refreshAccess();
+  return renewalOutcome;
+}
+
 export async function apiFetch(url, options = {}) {
   if (logoutStarted) throw new DOMException("Logout in progress", "AbortError");
   const generation = refreshGeneration;

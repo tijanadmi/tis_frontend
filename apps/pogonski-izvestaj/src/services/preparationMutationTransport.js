@@ -10,6 +10,7 @@ const messages = {
   lock_profile_changed: "Профил за месечну припрему је промењен.",
   lock_occupied: "Период је већ закључан.",
   lock_invalid_or_expired: "Закључавање више није важеће.",
+  preparation_identity_mismatch: "Идентитет захтева се не подудара са потврђеном пријавом.",
   lock_busy: "Подаци су тренутно заузети.",
   invalid_field_value: "Вредност поља није исправна.",
   target_not_editable: "Догађај или ставка више нису доступни за измену.",
@@ -104,13 +105,13 @@ function validMutationResponse(payload, kind) {
   return payload?.locked === true && (kind !== "acquire" || isPreparationLockToken(payload.lockToken));
 }
 
-export async function sendPreparationMutation({ url, method, body, signal, kind, fetcher = globalThis.fetch }) {
+export async function sendPreparationMutation({ url, method, body, signal, kind, headers, fetcher = globalThis.fetch }) {
   const expectedStatus = { acquire: 201, heartbeat: 200, release: 204, save: 200 }[kind];
   let response;
   try {
     // Never route these commands through the shared refresh-and-replay client.
     response = await fetcher(url, { method, body, signal, credentials: "include", redirect: "error",
-      headers: { "Content-Type": "application/json" } });
+      headers: { "Content-Type": "application/json", ...headers } });
   } catch {
     throw new PreparationAPIError(0, { code: "network_error" }, true);
   }

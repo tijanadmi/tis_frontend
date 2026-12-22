@@ -1,3 +1,4 @@
+import { preparationAccess } from "../../services/preparationAccess";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isLogoutStarted } from "@tis/api-client/apiFetch";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,21 +14,23 @@ import {
 import { createPreparationEditSession } from "./preparationEditSession";
 import { preparationQueryKeys, usePreparationLockStatus } from "./useMonthlyPreparation";
 
-export function usePreparationEditSession({ year, month, tipd, commission, enabled, hasDraft = false }) {
+export function usePreparationEditSession({ year, month, tipd, commission, enabled, authReady, hasDraft = false }) {
   const queryClient = useQueryClient();
   const status = usePreparationLockStatus({ year, month }, enabled);
+  const [scope] = useState(preparationAccess.current);
   const [controller] = useState(() => createPreparationEditSession({
-    acquire: acquirePreparationLock,
-    readEditor: getPreparationEditor,
-    heartbeat: heartbeatPreparationLock,
-    release: releasePreparationLock,
-    submitSave: savePreparationChanges,
-    readStatus: getPreparationLock,
+    acquire: period => acquirePreparationLock(period, undefined, scope),
+    readEditor: () => getPreparationEditor(scope),
+    heartbeat: (period, token) => heartbeatPreparationLock(period, token, undefined, scope),
+    release: (period, token) => releasePreparationLock(period, token, undefined, scope),
+    submitSave: (draft, token) => savePreparationChanges(draft, token, undefined, scope),
+    readStatus: period => getPreparationLock(period, undefined, scope),
     statusChanged: ({ year, month }) => {
       void queryClient.invalidateQueries({ queryKey: preparationQueryKeys.lock(year, month), exact: true });
     },
     refreshPoint: async (period, point, expectedCommission) => {
-      const queryKey = preparationQueryKeys.data(period.year, period.month, point);
+      const access = preparationAccess.current();
+      const queryKey = preparationQueryKeys.data(period.year, period.month, point, access);
       await queryClient.cancelQueries({ queryKey, exact: true });
       if (isLogoutStarted()) throw new DOMException("Logout in progress", "AbortError");
       await queryClient.fetchQuery({
@@ -35,7 +38,7 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
         staleTime: 0,
         retry: false,
         queryFn: async ({ signal }) => {
-          const data = await getMonthlyPreparation({ ...period, tipd: point }, signal, { fresh: true });
+          const data = await getMonthlyPreparation({ ...period, tipd: point }, signal, access);
           if (data?.period?.year !== period.year || data.period.month !== period.month ||
               data.tipd !== point || data.aktivnaKomisija?.sifra !== expectedCommission) {
             throw new Error("preparation_context_changed");
@@ -49,16 +52,26 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   useEffect(() => {
     const onFocus = () => {
-      if (!document.hidden) controller.recheck();
+      if (!document.hidden && preparationAccess.current().status === "ready") controller.recheck();
     };
-    const goOffline = () => controller.setOnline(false);
-    const goOnline = () => controller.setOnline(true);
-    controller.attach(navigator.onLine);
+    const goOffline = () => {
+      preparationAccess.pause(preparationAccess.current());
+      controller.setOnline(false);
+    };
+    const goOnline = () => {
+      if (preparationAccess.current().status === "ready") controller.setOnline(true);
+      else void preparationAccess.check();
+    };
+    controller.attach(navigator.onLine && preparationAccess.current().status === "ready");
+    const unsubscribe = preparationAccess.subscribe(() => {
+      if (preparationAccess.current().status !== "ready") controller.setOnline(false);
+    });
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     window.addEventListener("offline", goOffline);
     window.addEventListener("online", goOnline);
     return () => {
+      unsubscribe();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
       window.removeEventListener("offline", goOffline);
@@ -66,6 +79,10 @@ export function usePreparationEditSession({ year, month, tipd, commission, enabl
       controller.detach();
     };
   }, [controller]);
+
+  useEffect(() => {
+    controller.setOnline(authReady && navigator.onLine);
+  }, [controller, authReady]);
 
   useEffect(() => {
     controller.setPoint(tipd);

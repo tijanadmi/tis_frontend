@@ -41,9 +41,8 @@ async function runPage(t, navigation, production = false) {
     transform(code, id) {
       if (navigation && id.endsWith("/src/App.jsx")) {
         // Exercise the shared layout without PGI callbacks in a separate document.
-        return code.replace("return <><AppUtilities /><ProtectedRoute><WorkspaceLayout",
-          'if (location.search === "?shared") return <ProtectedRoute><WorkspaceLayout navigation={navigation} /></ProtectedRoute>; return <><AppUtilities /><ProtectedRoute><WorkspaceLayout').replace("const client = useQueryClient();", "const client = useQueryClient(); window.testClient = client;") +
-          "\nwindow.testRouter = router;";
+        return code.replace("const content = (confirmedUser)", 'if (location.search === "?shared") return <ProtectedRoute><WorkspaceLayout navigation={navigation} /></ProtectedRoute>; const content = (confirmedUser)').replace("const client = useQueryClient();", "const client = useQueryClient(); window.testClient = client;") +
+          '\nimport { preparationAccess as testAccess } from "./services/preparationAccess"; window.testRouter = router; window.testAccess = testAccess;';
       }
     },
     configureServer(server) {
@@ -59,26 +58,40 @@ async function runPage(t, navigation, production = false) {
         }
         if (!url.pathname.startsWith("/mock/")) return next();
         const path = url.pathname.slice(5);
+        const op = request.method + " " + path.split("/").pop();
+        const swappedIdentity = control.bindingMismatch === op;
         const period = Object.fromEntries(["year", "month"].map((key) => [key, Number(url.searchParams.get(key))]));
         const tipd = Number(url.searchParams.get("tipd"));
         const json = (data, status = 200) => {
-          response.writeHead(status, { "Content-Type": "application/json" });
-          response.end(JSON.stringify(data));
+          const reply = () => {
+            response.writeHead(status, { "Content-Type": "application/json" });
+            response.end(JSON.stringify(data));
+          };
+          if (control.delayReply === op) {
+            delete control.delayReply;
+            control.deliverReply = reply;
+          } else reply();
         };
         if (navigation) {
-          const op = request.method + " " + path.split("/").pop();
           control.calls.push(op);
           if (control.hold === op) {
             control.hold = null;
             control.resume = () => {
+              if (op === "POST release" && control.failRelease) return json({ code: "lock_commit_failed" }, 500);
               if (op === "POST release") return response.writeHead(204).end();
+              if (op === "POST logout") {
+                response.writeHead(200, { "Content-Type": "application/json", "Content-Length": "64" });
+                response.write("{");
+                return setTimeout(() => response.destroy(), 30);
+              }
+              if (op === "POST izmene" && control.unknown) return json({ code: "save_commit_failed" }, 500);
               if (op === "POST izmene") return json({ idOperacije: "12345678-1234-1234-1234-123456789abc",
                 izmenjenoDogadjaja: 0, izmenjenoStavki: 1, izmenjenoPolja: 1 });
             };
             return request.resume();
           }
           if (op === "POST release" && control.failRelease) return json({ code: "lock_commit_failed" }, 500);
-          if (op === "POST izmene" && control.unknown) return json({ code: "save_commit_failed" }, 500);
+          if (op === "POST izmene" && control.unknown) return json({ code: "save_commit_failed", idOperacije: control.unknownOperationId }, 500);
           if (op === "POST logout") {
             request.resume();
             if (control.shared) return json({}, 401);
@@ -102,12 +115,35 @@ async function runPage(t, navigation, production = false) {
           }
           if (op === "GET logout-status") return json({ status: control.logoutStatus ?? "session_present" });
         }
-        if (path === "/users/get_user_by_token") return json({ user_id: 101, user_role: ["PGI"] });
+        if (path.startsWith('/mesecni/priprema') && !path.endsWith('/komisije')) {
+          const actualUser = swappedIdentity ? 102 : control.userId ?? 101;
+          const actual = `${actualUser}:${control.profileId ?? 200 + commission.id}:${control.commissionId ?? commission.id}`;
+          const expected = request.headers['x-pgi-preparation-identity'];
+          if (expected !== actual && !(path.endsWith('/release') && expected?.split(':')[0] === String(actualUser))) {
+            delete control.bindingMismatch;
+            if (swappedIdentity) {
+              control.deliverReply = null;
+              control.delayReply = "GET get_user_by_token";
+            }
+            control.rejectedBindings = (control.rejectedBindings ?? 0) + 1;
+            request.resume();
+            return json({ code: 'preparation_identity_mismatch' }, 409);
+          }
+        }
+        if (path === "/users/get_user_by_token") {
+          if (control.authStatus) return json({}, control.authStatus);
+          return json({ user_id: control.userId ?? 101, user_role: control.roles ?? ["PGI"] });
+        }
         if (path === "/tokens/renew_access") {
           refreshes++;
-          return json({ access_token_expires_at: new Date(Date.now() + 60_000).toISOString() });
+          return json({ access_token_expires_at: new Date(Date.now() + 60_000).toISOString() }, control.renewStatus ?? 200);
         }
-        if (path.endsWith("/komisije")) return json({ aktivnaKomisija: commission, podrzaneTacke: [1, 2, 3, 4] });
+        if (path.endsWith("/komisije")) return json({
+          identityBindingVersion: control.legacyBackend ? undefined : 1,
+          aktivnaKomisija: { ...commission, id: control.commissionId ?? commission.id },
+          aktivniProfil: { idUser: control.profileUserId ?? control.userId ?? 101, idKor: control.profileId ?? 200 + commission.id },
+          podrzaneTacke: [1, 2, 3, 4],
+        }, control.profileStatus ?? 200);
         if (path.endsWith("/vrste-dogadjaja")) return json({ vrste: [{ id: "47", sifra: "47", naziv: "Test" }] });
         if (path.endsWith("/release")) {
           releases++;
@@ -115,12 +151,19 @@ async function runPage(t, navigation, production = false) {
           return response.writeHead(204).end();
         }
         if (path.endsWith("/lock") && request.method === "GET") return json({ period, locked: false });
+        if (path.endsWith("/lock") && request.method === "POST" && control.otherOwner) {
+          request.resume();
+          return json({ code: "lock_busy" }, 409);
+        }
         if (path.endsWith("/lock") || path.endsWith("/heartbeat")) {
           request.setEncoding("utf8");
           let body = "";
           request.on("data", (chunk) => { body += chunk; });
           request.on("end", () => {
             const { year, month } = JSON.parse(body);
+            if (path.endsWith("/heartbeat") && control.expireLease) {
+              return json({ code: "lock_invalid_or_expired" }, 409);
+            }
             const reply = () => json({ period: { year, month }, locked: true, lockToken: "0123456789ABCDEF0123456789ABCDEF",
               expiresInSeconds: 300 }, request.method === "POST" ? 201 : 200);
             if (control.delayAcquire && path.endsWith("/lock")) control.resume = reply;
@@ -150,9 +193,9 @@ async function runPage(t, navigation, production = false) {
           dogadjaji: [{
             kljuc: { datizv: `${period.year}-${String(period.month).padStart(2, "0")}-01T00:00:00`, id_s_tipd: tipd, id1: "91" },
             rbr: 1, izboriKomisija: Array(8).fill(null), tekst: "Test",
-            stavke: [{ id_pi_dd: "9999999999999999999", stav: 1, opis: "Test",
+            stavke: [{ id_pi_dd: "9999999999999999999", stav: 1, opis: swappedIdentity ? "synthetic-B-private" : "Test",
               original: { trajanje: "01:00" },
-              korekcijePoKomisiji: { [commission.sifra]: { trajanje: currentDuration, id_s_vrpd: null, napomena: null } } }],
+              korekcijePoKomisiji: { [commission.sifra]: { trajanje: control.databaseDuration ?? currentDuration, id_s_vrpd: null, napomena: null } } }],
           }],
         });
         return json({}, 404);
@@ -270,6 +313,7 @@ async function runPage(t, navigation, production = false) {
     }
     await click('[data-action="start"]');
     await wait(`document.querySelector(${JSON.stringify(input)}) !== null`, "synthetic page did not reach editing");
+    await wait('Boolean(document.querySelector(\'table select[aria-label="Корекција: Врста догађаја"]:enabled\'))', "event type list did not stabilize");
     const geometry = () => evaluate(`[...document.querySelectorAll(
       ${JSON.stringify(`${input}, ${save}, table, thead, tbody tr, textarea`)}
     )].map(el => el.getBoundingClientRect().toJSON())`);

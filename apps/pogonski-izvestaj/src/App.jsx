@@ -8,6 +8,7 @@ import { createPgiLogout } from "./services/pgiLogout";
 import { coordinator, portalClick } from "./navigation";
 import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider, useBlocker, useMatch } from "react-router-dom";
 import ProtectedRoute from "@tis/ui/ProtectedRoute";
+import PreparationAccessBoundary from "./PreparationAccessBoundary";
 import WorkspaceLayout from "@tis/ui/WorkspaceLayout";
 import Dashboard from "./pages/Dashboard";
 import MonthlyPreparation from "./pages/MonthlyPreparation";
@@ -80,8 +81,10 @@ function Workspace() {
     const url = event.currentTarget.href;
     coordinator.request("portal", () => window.location.assign(url));
   }
-  return <><AppUtilities /><ProtectedRoute><WorkspaceLayout navigation={navigation} onPortal={onPortal}
-    onLogout={() => coordinator.request("logout", beginLogout)} /></ProtectedRoute></>;
+  const content = (confirmedUser) => <WorkspaceLayout navigation={navigation} onPortal={onPortal} confirmedUser={confirmedUser}
+    onLogout={() => coordinator.request("logout", beginLogout)} />;
+  if (preparation) return <PreparationAccessBoundary>{content}</PreparationAccessBoundary>;
+  return <><AppUtilities /><ProtectedRoute>{content()}</ProtectedRoute></>;
 }
 
 const router = createBrowserRouter(createRoutesFromElements(<>

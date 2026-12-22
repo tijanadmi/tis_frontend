@@ -573,3 +573,110 @@ Fixture `2099-07 / 20261221122515` je **namerno zadržan** za moguće praktično
 Zbirno: poslovne provere 21.12. **21/21 PASS**, 22.12. **5/5 PASS**. Ranije odobrene automatizovane provere: Node i interceptor **70/70 PASS**, Chromium **24/24 PASS**, produkcijski buildovi **5/5 PASS**. Automatizacija nije ponavljana 22.12. U završnoj praktičnoj proveri nisu uočeni novi funkcionalni nedostaci.
 
 R07 pokriva današnji Back/Forward i očuvanje prvog cilja uz konkurentnu Back akciju. PRE-03 ostaje otvoren za višestruko brzo smenjivanje Back/Forward u oba smera, uz proveru indeksa i prvog cilja pri odustajanju i nastavku. R01–R07 ostaju otvoreni. Zatvaranje A odnosi se na verifikovani obim i ne odobrava produkcijsko puštanje. E.3.3.B je sledeća planirana faza i nije započeta. E.3.4 nije započeta. Tačka 91.7 ostaje otvorena.
+
+## E.3.3.B — objedinjena praktična provera sa E.3.4/E.3.5
+
+Koristiti poslovni računar, odobrenu testnu bazu i naloge. Pre upisa potvrditi identitet okruženja i novi početni inventar. Zadržani fixture `2099-07 / 20261221122515` koristiti samo ako se stvarni ključevi, istorija i stanje zaključavanja podudaraju sa odobrenim polazištem. Za čitanje koristiti G/I/H/L iz odeljka 11. Lokalni mock testovi i zaključci o produkcijskom puštanju vode se odvojeno.
+
+| Scenario | Preduslov i koraci | Očekivano, Network i SQL | Procena |
+|---|---|---|---|
+| Privremeni prekid i oporavak istog identiteta | Odobren PGI nalog, aktivni lock, draft i otvoren dijalog. Kontrolisano usporiti ili prekinuti auth proveru, pokušati pristup tastaturom i povratak kroz istoriju. Vratiti vezu i proveriti prijavu. | Prikaz zaključan, draft zadržan, ista prva namera. Tokom blokade nema novih poslovnih zahteva ili heartbeat-a. Nakon uspešne provere identiteta potvrđuje se lock, a SAVE ostaje eksplicitna akcija. L potvrđuje istog vlasnika, I/H bez promene do eksplicitnog SAVE-a. | 10–12 min |
+| Istek i konflikt nakon oporavka | Isti fixture, poznat original i draft. Dok je pristup blokiran sačekati istek. Uz zasebno odobrenje sprovesti kontrolisanu Forms promenu prema odeljku 8. Ponovo potvrditi prijavu i eksplicitno preuzeti lock. | Bez automatskog ACQUIRE-a i SAVE-a. Posle preuzimanja svež GET i poređenje originala. L potvrđuje novo vlasništvo. H pokazuje samo potvrđene upise. | 12–15 min aktivno, plus čekanje lease-a |
+| Definitivno odbijanje i izolacija identiteta | Odobreni različiti profili i odvojeni tabovi. Sa draftom potvrditi istek ili drugi stvarni identitet. | Stari prikaz i keš odsutni, prelazak ka prijavi iz zaključanog prikaza, bez starog RELEASE/SAVE pod novim identitetom. I/H bez nenamernih izmena, L sa očekivanim istekom. | 10–12 min |
+| Nepoznat ishod i kontrolisani izlazak | Na fixture-u koristiti odobreni interceptor za reprezentativni SAVE i RELEASE, zatim kontrolisani LOGOUT. Tokom oporavka izazvati privremenu auth grešku. | Očuvani kontekst nepoznatog ishoda i prva namera. Provera statusa ne predstavlja potvrdu prethodnog SAVE-a. Network bez aplikativnog replay-a, G/I/H/L odgovaraju stvarnom dostavljanju zahteva. | 15–20 min |
+| Integracija portala i ostale aplikacije | Izvršiti posle odobrenja E.3.4/E.3.5. Proveriti PGI rute, portal i stvarnu prijavu/obnovu/odjavu u ostalim aplikacijama. | Funkcionalni izlazak iz PGI, ponašanje deljenih komponenti iz INT-01 i nezavisna kontrola fixture-a. Završno kontrolisano čišćenje ide posle poslednje upotrebe i posebnog odobrenja. | 20–25 min |
+
+Procena je oko **67–84 min aktivnog rada**, uz dodatno čekanje isteka lease-a, prijave i pripreme okruženja. Ponoviti reprezentativne tokove iz tabele. Kompletna matrica 26 praktičnih provera E.3.3.A ostaje prethodni dokaz.
+
+Tokom istog čekanja isteka proveriti da draft ostaje u memoriji posle pet minuta i da ponovno sticanje ostaje blokirano dok drugi ovlašćeni korisnik drži lease iste komisije. U prvom scenariju proveriti i čitač ekrana. U istom prolazu zabeležiti `identityBindingVersion: 1`, preflight sa `X-PGI-Preparation-Identity` i kontrolisano HTTP `409 preparation_identity_mismatch` sa sintetički pogrešnim tuple-om i nalogom koji je ovlašćen za isti period. Koristiti poslovni GET i, samo na odobrenom fixture-u, SAVE bez stvarnih izmena. L/I/H treba da ostanu nepromenjeni za odbijene zahteve. Bez ponavljanja prethodnog ciklusa. Postojeći fixture nije predviđen za dokazivanje ranjivosti stvarnim DML-om.
+
+Pre produkcijskog puštanja zasebno razrešiti R01 i R02 (kasni refresh/logout), verifikovati R03–R05 u ciljnoj HTTPS/proxy konfiguraciji sa podržanim protokolima i stvarnim atributima kolačića, završiti R06 (praktična regresija ostalih TIS aplikacija) i izvršiti PRE-03 za R07. Zadržati ograničenja A29.4 i A36. Ovaj pregled rizika ima zasebnu odluku o prihvatanju.
+
+### Evidencija automatizovane provere E.3.3.B
+
+- **PASS** — Node 79/79, Chromium i interceptor 41/41, produkcijski buildovi 5/5. PGI build ponovljen nakon završnih korekcija. Vite upozorenje o veličini paketa ostaje neblokirajuće.
+- **PASS** — tokom završne tehničke provere proširena Chromium i interceptor regresija 53/53. Provereni nepoznat RELEASE i LOGOUT uz auth prekid i odloženi SAVE, ACQUIRE, heartbeat, poslovni GET i auth odgovor. Zaključak ABA testa je reprodukcija ograničenja, pa njegov PASS nije potvrda izolacije u tom slučaju. Node i produkcijski buildovi iz prethodnog ciklusa nisu ponavljani jer u završnoj proveri nije menjan produkcioni kod.
+- **Istorijski rezultat pre vezivanja identiteta** — posle dopuna B13, B28 i B31 prošla su 23/23 ciljana Chromium podtesta. Tada su četiri kriterijuma čekala dodatnu proveru.
+- **PASS nakon serverskog vezivanja** — Node 80/80, Chromium i interceptor 59/59, produkcijski buildovi svih pet aplikacija i završni PGI build. B01–B40 imaju automatizovanu potvrdu u obimu pojedinačnih redova. ABA test za GET, ACQUIRE i SAVE modeluje povratak na A nakon slanja poslovnog zahteva kao B. Sintetički server odbija svaki nepodudarni zahtev. Chromium potvrđuje karantin i oporavak, odsustvo B sadržaja iz tabele i keša i najviše jedan mutacioni zahtev.
+- **Go** — `go build ./...` i `go vet ./...` PASS. Izolovani testovi `repository/oraclerepo` i `internal/testsupport/preparationsave` PASS. `cmd/api`, `models`, `token` i `util` su BLOCKED pri pokretanju od strane Windows Application Control-a. Ponoviti kompletan Go paket na poslovnom računaru sa isključenim Oracle opt-in-om.
+- **PASS** — sintetički scenariji kompletne PGI stranice za privremeni prekid, oporavak istog identiteta, promenu korisnika/profila/komisije i gubitak prava, odbijenu obnovu prijave, istek i ponovno sticanje lock-a, konflikt i nepoznat SAVE bez ponavljanja. Regresija E.3.3.A obuhvata i postojeće RELEASE i LOGOUT scenarije.
+- **NOT RUN** — stvarni backend, Oracle i objedinjena poslovna verifikacija.
+
+### Matrica B01–B40 (E.3.2, 15.12.2026.)
+
+Node provere identiteta su u `preparationIdentity.test.js`, a Chromium scenariji u `monthlyPreparationNavigation.mjs`. PASS sa ograničenjem važi za navedeni nivo provere. NOT RUN označava da za kompletan kriterijum još nema direktne potvrde.
+
+| ID | Scenario i očekivanje | Pokrivenost i rezultat |
+|---|---|---|
+| B01 | Mrežna greška zaključava prikaz i čuva draft | PASS — Node `network failure` i Chromium `temporary outage` za zajednički privremeni režim. |
+| B02 | Auth 503 zaključava prikaz | PASS — Chromium `temporary outage`. |
+| B03 | Access 401 pa refresh 503 čuva draft | PASS — Node `401 and unavailable renewal` i Chromium `temporary outage` za stanje koje klasifikacija aktivira. |
+| B04 | Access 401 pa refresh timeout bez preusmerenja | PASS — Node `401 and failed transport` i Chromium `temporary outage`; stvarno čekanje roka nije mereno. |
+| B05 | Uspešan refresh posle 401 pokreće svežu proveru | PASS — Node `initial 401 then confirmed`. |
+| B06 | Definitivan refresh 401 uklanja kontekst | PASS — Chromium `definitive renewal rejection`. |
+| B07 | Nepotpun profil blokira pristup draftu | PASS — Node `incomplete profile` i Chromium zaključani prikaz. |
+| B08 | Dugotrajan prekid čuva draft u memoriji | PASS — Chromium pomera klijentsko vreme šest minuta dok je prikaz zaključan. |
+| B09 | Draft ostaje posle prekida dužeg od pet minuta | PASS — Chromium sa pomerenim vremenom i simuliranim istekom Oracle lease-a proverava da su draft i original očuvani do eksplicitnog preuzimanja. |
+| B10 | Više klikova pokreće jednu proveru | PASS — Chromium `one auth check and reload warning`, jedan HTTP poziv uprkos tri klika. |
+| B11 | Tab i Shift+Tab ne ulaze u poslovni sadržaj | PASS — Chromium `temporary outage`. |
+| B12 | Pomoćne tehnologije nemaju poslovni sadržaj | PASS — Chromium accessibility stablo i fokus potvrđuju da su auth kontrole dostupne, a poslovne komande odsutne. Stvarni čitač ekrana je NOT RUN. |
+| B13 | Otvoren conflict modal postaje nedostupan | PASS — Chromium `re-acquire detects changed originals`, dijalog nestaje pri prekidu i ponovo prikazuje konflikt po oporavku. |
+| B14 | Globalne prečice bez mutacije | PASS — Chromium šalje sintetičke modifikovane tastere i pokušava aktivaciju SAVE i završetka izmena dok je prikaz zaključan. Nema poslovnih mutacija. |
+| B15 | Isti kompletan identitet dopušta proveru lease-a | PASS — Chromium `temporary outage` i Node `both endpoints confirm`. |
+| B16 | Drugi ID_USER uz istu komisiju uklanja draft | PASS — Chromium `change of userId`. |
+| B17 | Drugi ID_KOR uz isti ID_USER uklanja draft | PASS — Chromium `change of profileId`. |
+| B18 | Druga komisija uz isti ID_KOR uklanja draft | PASS — Chromium `change of commissionId`. |
+| B19 | Gubitak PGI role uklanja kontekst | PASS — Chromium `change of roles`. |
+| B20 | HTTP 403 uklanja draft i blokira pripremu | PASS — Chromium `change of profileStatus`, Node `profile 403`. API polje `error` i lokalizovani tekst nisu potrebni za klasifikaciju. |
+| B21 | HTTP 409 odbacuje nejednoznačan profil | PASS — Chromium `change of profileStatus`, Node `ambiguous profile 409`. Isti statusni ugovor kao B20. |
+| B22 | Nedostajući ID_KOR sprečava oporavak | PASS — Node validacija identifikatora i zaključani Chromium prikaz za privremeno stanje. |
+| B23 | Dva odgovora sa različitim ID_USER ne otključavaju | PASS — Chromium `mixed central and profile identities`. |
+| B24 | Stari query rezultat ne dokazuje identitet | PASS — Chromium `temporary outage` sa ranije učitanim podacima i obaveznom svežom proverom. |
+| B25 | Prekid uz aktivan lease blokira nove mutacije | PASS — Chromium `temporary outage`, provera broja zahteva. |
+| B26 | Oporavak pre isteka proverava postojeći lock | PASS — Chromium `temporary outage` i Node `heartbeat authentication refusal preserves the same lease`. |
+| B27 | Posle isteka eksplicitni reacquire proverava originale | PASS — Chromium `expired lease` i `re-acquire detects changed originals`. |
+| B28 | Ako je drugi korisnik stekao lease, draft ostaje blokiran | PASS — Chromium `another lease owner`, sintetički `409 lock_busy` uz očuvan draft i blokiran SAVE. |
+| B29 | Promenjeni originali otvaraju konflikt | PASS — Chromium `re-acquire detects changed originals`. |
+| B30 | Prekid tokom poslatog SAVE-a čuva nepoznat ishod | PASS — Chromium `unknown SAVE survives auth outage`. |
+| B31 | Ranije nepoznat SAVE zadržava operationId i fingerprint | PASS — Chromium `existing unknown SAVE` proverava isti operationId i da nepromenjeni batch ostaje blokiran. Node pokriva računanje fingerprint-a. |
+| B32 | Oporavak nepoznatog SAVE-a bez ponavljanja | PASS — Chromium `unknown SAVE survives auth outage`, jedan POST. |
+| B33 | Zakasneli SAVE ne menja novu sesiju | PASS — Chromium `late SAVE` i Node `definitive loss blocks SAVE`. |
+| B34 | Zakasneli ACQUIRE ne uspostavlja stari lease | PASS — Chromium `delayed POST lock` i Node `late acquire after unmount`. |
+| B35 | Zakasneli heartbeat ne vraća staro stanje | PASS — Chromium `delayed PUT heartbeat` i Node `late heartbeat from a finished period`. |
+| B36 | Zakasnelo čitanje ne puni keš novog identiteta | PASS — Chromium `delayed GET priprema` nakon otkrivene promene. `bound ABA request` dodatno potvrđuje odbijanje i kada obe odvojene provere stanje vide kao A. |
+| B37 | Zakasnela auth provera ne otključava pogrešan profil | PASS — Chromium `previous authentication generation`. |
+| B38 | Osvežavanje zaključanog prikaza upozorava zbog drafta | PASS — Chromium `one auth check and reload warning`, browser upozorenje i odsustvo mutacija. |
+| B39 | Draft se ne čuva u trajnom skladištu | PASS — Chromium provera localStorage/sessionStorage i statički pregled memorijskog drafta. |
+| B40 | Ostali TIS auth tokovi ostaju očuvani | PASS — Chromium A36, Node regresija zajedničkog transporta i 5/5 buildova. Praktična regresija ostaje R06. |
+
+### Istorijski nalaz pre serverskog vezivanja
+
+Ako centralni endpoint vrati A, a endpoint komisije B, tuple se odbija i prikaz ostaje zaključan (B23). Ako oba vrate A, poslovni zahtev koristi kolačić koji browser ima u trenutku slanja. Kod trajne promene naknadna potvrda GET-a odbacuje rezultat. Kod niza A → B → A naknadne provere mogu ponovo videti A. Chromium `ABA probes` pokazuje da sintetički odgovor koji predstavlja B može dospeti u tabelu i keš A. Test pokazuje propust vezivanja odgovora, bez zaključka da je u Oracle okruženju stvarno otkriven poslovni sadržaj. Redovni prikaz mesečnih podataka je zajednički autorizovanim komisijama, dok status zaključavanja i kontekst odgovora zavise od komisije.
+
+Backend pri ACQUIRE/HEARTBEAT određuje profil iz aktuelnog JWT-a i potvrđuje vraćeni odnosno dostavljeni token nad periodom, korisnikom, profilom i komisijom. RELEASE koristi centralnog korisnika iz aktuelnog JWT-a i paket sa periodom i tokenom, uz namerno dozvoljeno oslobađanje posle gubitka PGI prava. SAVE u transakciji ponovo određuje profil, poziva CHECK_LOCK, potvrđuje identitet, period, komisiju i token nad lock zapisom i iz tog profila upisuje autora. Token za lock A zato ne omogućava SAVE pod B. Ograničenje ostaje za ACQUIRE bez prethodnog tokena: ako A-ove provere okruže zahtev poslat kao B, klijent može prihvatiti B-ov token. Ako sledeći SAVE ponovo ode kao B sa tim tokenom i ispravnim pravima i originalima, serverska kontrola ne zna čiji je bio klijentski draft. Ovo je uslovni rizik pogrešnog upisa i autora, bez izvršavanja DML reprodukcije. Heartbeat bez potvrđene podudarnosti ili naknadna detekcija promene mogu zaustaviti tok, ali nisu atomska zaštita od zamene u svakom zahtevu.
+
+Generacija sprečava kasne lokalne primene posle detekcije promene. Ne vezuje HTTP zahtev za očekivani identitet i ne može poništiti već izvršenu serversku mutaciju. Posledice se razlikuju: pogrešan ili zaostao lease utiče na kontinuitet, pogrešno pripisan odgovor na poverljivost i izolaciju keša, a uslovni SAVE sa B-ovim lock-om na integritet i autorstvo.
+
+Učitavanje za editovanje dodatno poredi očekivanu komisiju iz sesije i komisiju u poslovnom odgovoru. Taj uslov može blokirati različite komisije, dok različiti korisnici iste komisije prolaze proveru same oznake komisije. Put do pogrešnog SAVE autora zahteva i da sveže provere i kasnije provere lease-a ne otkriju zamenu. Posebno ga treba tretirati kao uslovnu mogućnost, dok je prolaz sintetičkog GET odgovora u keš neposredno potvrđen.
+
+### Aktuelni ugovor i koordinisano uvođenje
+
+- `GET /mesecni/priprema/komisije` ostaje inicijalni autentifikovani i autorizovani poziv bez zaglavlja. `identityBindingVersion: 1` potvrđuje podršku servera. Poslovni GET, LOV, status lock-a, ACQUIRE, HEARTBEAT, SAVE i RELEASE zahtevaju `X-PGI-Preparation-Identity: ID_USER:ID_KOR:ID_S_KOM` sa tri kanonska pozitivna decimalna broja do `9007199254740991`. Nepotpuno, višestruko ili neispravno zaglavlje daje `400 invalid_request`. Nepodudaranje daje `409 preparation_identity_mismatch`. CORS dozvoljava novo zaglavlje uz postojeće origin vrednosti i credentials.
+- Serverski JWT i aktivni profil daju identitet i prava. GET koristi isti profil za proveru i izvršavanje zahteva. ACQUIRE i HEARTBEAT proveravaju profil i u lock transakciji pre procedure. SAVE proverava profil u transakciji pre CHECK_LOCK i koristi ga za autorizaciju i istoriju. RELEASE koristi centralni ID iz JWT-a i poredi ga sa očekivanim ID_USER, a paket proverava period, vlasništvo i token. ID_KOR i ID_S_KOM moraju imati ispravan format u RELEASE zaglavlju, bez poređenja sa trenutno aktivnim profilom. Ovo omogućava vlasniku da oslobodi lock posle gubitka PGI prava i zadržava idempotentnost.
+- Stari frontend bez zaglavlja dobija 400 za poslovne rute na novom backendu. Novi frontend na starom backendu zaključava prikaz jer nema verzije ugovora. Ne ostavljati staru, nezaštićenu PGI instancu iza istog load balancera nakon oglašavanja verzije 1. Verzija u inicijalnom odgovoru služi proveri kompatibilnosti. Uvođenje zahteva koordinisanu zamenu svih instanci.
+- Dogovoriti prozor uvođenja, završiti postojeće sesije i sačuvati ili odbaciti lokalne izmene u otvorenim tabovima. Pozadinske PGI zahteve zaustaviti tokom zamene. Prvo uvesti novi backend na sve instance i proveriti capability i CORS, zatim objaviti novi PGI frontend i osvežiti otvorene tabove pre nastavka rada. Ako tab nije osvežen, stari poslovni pozivi biće odbijeni. Napušteni lease se oslobađa istekom.
+- Ako je potreban povratak, zaustaviti PGI pripremu dok su verzije neusaglašene. Povratak obe verzije u prethodno stanje vraća prethodni ABA rizik, pa PGI priprema ostaje nedostupna do oporavka ispravnog para verzija. Ostale TIS aplikacije koriste svoje postojeće tokove.
+
+Na poslovnom računaru ponoviti izolovanu Go regresiju. Na kućnom računaru Windows Application Control blokirao je izvršne test fajlove za `cmd/api`, `models`, `token` i `util`. Oracle testovi se u ovom koraku preskaču.
+
+```powershell
+Set-Location 'D:\go_workspace\ddn_rdc'
+Get-ChildItem Env:TIS_ORACLE_TEST_* | Remove-Item
+$env:TIS_ORACLE_TEST = '0'
+go test ./cmd/api -run 'TestPreparationIdentityBinding|TestPreparationIdentity|TestPiMMPreparation|TestPreparationSaveHTTP|TestPreparationEventTypesHTTP' -count=1
+go test ./repository/oraclerepo -run 'TestBoundPreparationLock|TestPreparationSaveTransaction' -count=1
+go test ./... -count=1
+go build ./...
+go vet ./...
+git diff --check
+```

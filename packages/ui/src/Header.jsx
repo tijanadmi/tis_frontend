@@ -14,11 +14,11 @@ const StyledHeader = styled.header`
   justify-content: flex-end;
 `;
 
-function Header({ toggleSidebar, onLogout }) {
+function Header({ toggleSidebar, onLogout, confirmedUser }) {
   return (
     <StyledHeader>
       
-      <UserAvatar />
+      <UserAvatar confirmedUser={confirmedUser} />
       <HeaderMenu onLogout={onLogout} />
     </StyledHeader>
   );

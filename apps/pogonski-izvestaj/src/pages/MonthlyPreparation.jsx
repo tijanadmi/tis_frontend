@@ -1,3 +1,4 @@
+import { preparationAccess } from "../services/preparationAccess";
 import { coordinator } from "../navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import styled, { createGlobalStyle } from "styled-components";
@@ -17,7 +18,7 @@ import { usePreparationEditSession } from "../features/monthlyPreparation/usePre
 import MonthlyPreparationDetails, { MonthlyPreparationCommissionDecisions } from "../features/monthlyPreparation/MonthlyPreparationDetails";
 import {
   useMonthlyPreparation,
-  usePreparationCommissions,
+
   usePreparationEventTypes,
 } from "../features/monthlyPreparation/useMonthlyPreparation";
 
@@ -344,27 +345,30 @@ export default function MonthlyPreparation() {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [recoveryRead, setRecoveryRead] = useState(null);
   const recoveryRevision = useRef(0);
+  const recoveryInterrupted = useRef(false);
   const actionInFlight = useRef(false);
   const continuationInFlight = useRef(false);
   const blockedBatches = useRef(new Set());
   const dirtyCount = local.draft?.changes.size ?? 0;
   const hasDraft = dirtyCount > 0;
-  const commissions = usePreparationCommissions();
+  const access = useSyncExternalStore(preparationAccess.subscribe, preparationAccess.current);
+  const authReady = access.status === "ready";
+  const commissions = access.profile;
   const year = Number(period.year);
   const validYear = /^\d{1,4}$/.test(period.year) && year >= 1 && year <= 9999
     && !(year === 9999 && period.month === 12);
-  const supportedPoints = commissions.data?.podrzaneTacke ?? points;
+  const supportedPoints = commissions?.podrzaneTacke ?? points;
   const dataQuery = useMonthlyPreparation(
     { ...period, year },
-    commissions.isSuccess && validYear && supportedPoints.includes(period.tipd),
+    authReady && validYear && supportedPoints.includes(period.tipd),
   );
-  const errorQuery = commissions.isError ? commissions : (validYear && dataQuery.isError ? dataQuery : null);
+  const errorQuery = (validYear && dataQuery.isError ? dataQuery : null);
   const data = dataQuery.data;
-  const commission = data?.aktivnaKomisija ?? commissions.data?.aktivnaKomisija;
+  const commission = data?.aktivnaKomisija ?? commissions?.aktivnaKomisija;
   const editSession = usePreparationEditSession({
     year, month: period.month, tipd: period.tipd, commission: commission?.sifra,
-    enabled: commissions.isSuccess && validYear && supportedPoints.includes(period.tipd) && Boolean(commission),
-    hasDraft,
+    enabled: authReady && validYear && supportedPoints.includes(period.tipd) && Boolean(commission),
+    hasDraft, authReady,
   });
 
   const context = { year, month: period.month, tipd: period.tipd, commission: commission?.sifra };
@@ -406,11 +410,11 @@ export default function MonthlyPreparation() {
   }, [hasDraft, saving, unknownSave]);
 
   useEffect(() => {
-    if (!intent || coordinator.current() !== intent || hasDraft || saving || resolution ||
+    if (!authReady || !intent || coordinator.current() !== intent || hasDraft || saving || resolution ||
         discardOpen || localAction || actionInFlight.current) return;
     if (phase === "review") coordinator.complete(intent);
     else if (["editing", "verifying", "lost"].includes(phase)) void finish(false);
-  }, [intent, hasDraft, saving, resolution, discardOpen, localAction, phase, finish]);
+  }, [authReady, intent, hasDraft, saving, resolution, discardOpen, localAction, phase, finish]);
 
   function stay() {
     if (actionInFlight.current) return;
@@ -418,6 +422,16 @@ export default function MonthlyPreparation() {
   }
 
   useEffect(() => () => { recoveryRevision.current++; }, []);
+
+  useEffect(() => {
+    if (!authReady) {
+      recoveryInterrupted.current = true;
+      recoveryRevision.current++;
+    } else if (recoveryInterrupted.current) {
+      recoveryInterrupted.current = false;
+      if (recoveryOpen && resolution) void readRecovery(resolution);
+    }
+  }, [authReady, recoveryOpen, resolution]);
 
   useEffect(() => {
     if (!checkingRecoveredDraft || !editSession.canEdit || !data || !draftMatches || resolution) return;
@@ -438,7 +452,7 @@ export default function MonthlyPreparation() {
     setRecoveryRead({ target, events: null, loading: true });
     try {
       const { draft } = target;
-      const fresh = await getMonthlyPreparation(draft, undefined, { fresh: true });
+      const fresh = await getMonthlyPreparation(draft, undefined, access);
       const freshContext = { ...fresh.period, tipd: fresh.tipd, commission: fresh.aktivnaKomisija?.sifra };
       if (!matchesPreparationDraft(draft, freshContext)) throw new Error("context_changed");
       if (revision === recoveryRevision.current) setRecoveryRead({ target, events: fresh.dogadjaji });
@@ -501,7 +515,7 @@ export default function MonthlyPreparation() {
 
   const canChangePeriod = editSession.canChangePeriod;
   const continueWith = useCallback(async (action) => {
-    if (continuationInFlight.current) return false;
+    if (preparationAccess.current().status !== "ready" || continuationInFlight.current) return false;
     continuationInFlight.current = true;
     try {
       const changesPoint = action.kind === "field" && action.field === "tipd";
@@ -525,10 +539,10 @@ export default function MonthlyPreparation() {
   // Keep the same reservation through SAVE, recovery and the local continuation.
   // Reset a rejected router transition instead of replaying it after the change.
   useEffect(() => {
-    if (!localAction || intent !== coordinator.current() || hasDraft || saving || resolution ||
+    if (!authReady || !localAction || intent !== coordinator.current() || hasDraft || saving || resolution ||
         continuationInFlight.current || actionInFlight.current) return;
     void continueWith(localAction).finally(() => coordinator.cancel(intent));
-  }, [intent, localAction, hasDraft, saving, resolution, continueWith]);
+  }, [authReady, intent, localAction, hasDraft, saving, resolution, continueWith]);
 
   function changePeriod(field, value) {
     if (value === period[field]) return true;
@@ -598,6 +612,8 @@ export default function MonthlyPreparation() {
     });
   }
 
+  if (!authReady) return null;
+
   return (
     <Page data-monthly-preparation>
       <PreparationLayout />
@@ -662,7 +678,7 @@ export default function MonthlyPreparation() {
           <Button size="small" variation="secondary" onClick={() => errorQuery.refetch()}>Покушај поново</Button>
         </Notice>
       )}
-      {!errorQuery && (commissions.isLoading || (validYear && dataQuery.isLoading)) ? (
+      {!errorQuery && ((validYear && dataQuery.isLoading)) ? (
         <div role="status" aria-label="Учитавање података"><Spinner /></div>
       ) : validYear && data && (!errorQuery || hasDraft) && (
         <PreparationResults key={`${year}-${period.month}-${period.tipd}-${pageSize}-${filter}`}
