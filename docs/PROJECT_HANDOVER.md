@@ -6,7 +6,7 @@ Stanje 23.12.2026.
 
 - Frontend `tis_frontend` i backend `ddn_rdc` koriste granu `main`. Poslednje verzije praktično testirane na poslovnom računaru su frontend `9513817` i backend `786ac7c`.
 - Poslovni workspace je `D:\react_workspace\tis_frontend` i `D:\go_workspace\ddn_rdc`. Kućni workspace je pod `E:\Tijana`.
-- Posle praktične verifikacije pripremljene su lokalne PGI vizuelne i dokumentacione izmene. Za commit i push potrebno je odobrenje. Pre nastavka pregledati `git status -sb` u oba repozitorijuma. Lokalno korisničko uputstvo sačuvati van commita.
+- Polazište pre istorije je frontend `f30180baee50fb3c34f7a1f52b8ec12dc5b29acf` i backend `6603fb3bb2b987fa83b0f96d5b14f4eb848d26ea`. Izmene 91.8.B/C odobrene su za objavu na `origin/main` radi poslovne verifikacije. Pre nastavka proveriti lokalni status i usklađenost oba repozitorijuma sa udaljenom granom. Korisničko uputstvo sačuvati van commita.
 
 ## Realizovane faze
 
@@ -31,11 +31,11 @@ Zadržani Oracle testni fixture je **jul 2099, RUN_ID `20261221122515`**. Stavka
 
 ## Otvorene stavke i redosled
 
-1. Pregledati lokalne vizuelne izmene, odobriti commit/push i sprovesti kratku praktičnu regresiju u obe teme, sa prvim klikom UI-16, tastaturom i čitačem ekrana.
+1. Sprovesti kratku praktičnu regresiju objavljenih vizuelnih izmena u obe teme, sa prvim klikom UI-16, tastaturom i čitačem ekrana.
 2. Sačuvati evidenciju stvarnog CORS preflight-a i odbijanja neusaglašenog identiteta na usklađenom paru verzija. U produkciji uvesti sve backend instance sa novim ugovorom pre frontenda dok je PGI saobraćaj pauziran.
-3. REG-02 za Šeme je implementiran i lokalno potvrđen u dev i build preview režimu. Šeme koriste basename iz Vite BASE_URL. Lokalni Vite normalizuje ulazne putanje i duplirani koren uz očuvanje query stringa. Pre produkcijskog puštanja proveriti kanonizaciju i SPA fallback na stvarnom reverse proxy-ju. Commit i push čekaju odobrenje.
+3. REG-02 za Šeme je objavljen u commitu `7945ec8` i lokalno potvrđen u dev i build preview režimu. Šeme koriste basename iz Vite BASE_URL. Lokalni Vite normalizuje ulazne putanje i duplirani koren uz očuvanje query stringa. Pre produkcijskog puštanja proveriti kanonizaciju i SPA fallback na stvarnom reverse proxy-ju.
 4. R01–R07 i PRE-01–PRE-03 ostaju otvoreni. Potrebne su provere zakasnelog refresh/logout odgovora, ciljanog HTTPS/proxy okruženja i ponovne transportne isporuke, preostala praktična regresija drugih aplikacija i brzo Back/Forward ponašanje. Zadržati A29.4 i A36.
-5. E.3.4, E.3.5 i 91.7 ostaju formalno otvorene. Kasnije raditi 91.8 (prikaz istorije) i 91.9 po odobrenom redosledu.
+5. E.3.4, E.3.5, 91.7 i 91.8 ostaju formalno otvorene. 91.8.A je odobrena, a 91.8.B/C prihvaćene su u dostavljenom obimu. Sledeći korak je poslovna verifikacija prema [redosledu provera 91.8](MONTHLY_PREPARATION_HISTORY_PLAN.md#praktična-provera-na-poslovnom-računaru). Node 80/80, Chromium i interceptor 61/61, buildovi 5/5, Go build, vet i Git provere su prošli. Go HTTP test je kompajliran, a Windows Application Control je u završnoj kompletnoj regresiji blokirao `cmd/api`, `models`, `token` i `util`. Repository i test support su prošli. Faza 91.9 nije započeta.
 
 ## Dokumentacija
 

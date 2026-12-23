@@ -14,6 +14,7 @@ const messages = {
   lock_busy: "Подаци су тренутно заузети.",
   invalid_field_value: "Вредност поља није исправна.",
   target_not_editable: "Догађај или ставка више нису доступни за измену.",
+  history_not_found: "Изабрани догађај, ставка или запис историје више нису доступни.",
   original_value_conflict: "Подаци су у међувремену измењени.",
   payload_too_large: "Захтев прелази 20 MiB.",
   service_unavailable: "Сервис је привремено недоступан.",

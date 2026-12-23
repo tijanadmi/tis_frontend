@@ -54,6 +54,18 @@ export function getMonthlyPreparation({ year, month, tipd }, signal, scope) {
   return readAuthorized(`/mesecni/priprema?${query}`, signal, scope);
 }
 
+export function getPreparationHistory(key, itemId, options, signal, scope) {
+  const query = new URLSearchParams({
+    datizv: key.datizv, tipd: key.id_s_tipd, id1: key.id1,
+    obuhvat: itemId == null ? "dogadjaj" : "stavka",
+  });
+  if (itemId != null) query.set("idPiDd", itemId);
+  if (options.cursor) query.set("cursor", options.cursor);
+  if (options.historyId) query.set("idIstorije", options.historyId);
+  const path = options.historyId ? "/istorija/vrednosti" : "/istorija";
+  return readAuthorized(`/mesecni/priprema${path}?${query}`, signal, scope);
+}
+
 const lockPath = "/mesecni/priprema/lock";
 const savePath = "/mesecni/priprema/izmene";
 

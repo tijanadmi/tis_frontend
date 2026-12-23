@@ -995,6 +995,68 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
     await discard();
     await at("/dnevni");
   });
+  await scenario("91.8.C history tabs, paging, complete values and read-only access", async () => {
+    await open();
+    reset();
+    const reportPoint = 'label:has(option[value="4"]):not(:has(option[value="5"])) select';
+    for (const point of [1, 2, 3, 4]) {
+      await ready(reportPoint);
+      await evaluate(`(() => {
+        const select = ${el(reportPoint)};
+        select.value = "${point}";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        document.documentElement.classList.toggle("dark-mode", ${point % 2 === 0});
+      })()`);
+      await ready(`table[aria-label="Подаци за тачку Т${point}"]`);
+      await choose("Историја измена");
+      await wait("document.querySelectorAll('dialog article').length === 20", "twenty operation groups");
+      assert.equal(await evaluate("document.querySelectorAll('dialog [role=tab]').length"), point === 4 ? 1 : 2);
+      assert.equal(await evaluate("document.querySelector('dialog').textContent.includes('Корисник није доступан') && document.querySelector('dialog').textContent.includes('Назив комисије није доступан')"), true);
+      const color = await evaluate("getComputedStyle(document.querySelector('dialog article [data-new]')).backgroundColor");
+      assert.equal(color, point % 2 === 0 ? "rgb(21, 53, 34)" : "rgb(240, 253, 244)");
+      if (point === 1) {
+        assert.equal(control.calls.includes("GET vrednosti"), false);
+        await choose("Учитај пуне вредности");
+        await wait("[...document.querySelectorAll('dialog pre')].some(x => x.textContent.startsWith('<b>историја</b>') && x.textContent.endsWith('Љ😀'.repeat(5000)))", "untruncated escaped CLOB");
+        assert.equal(await evaluate("Boolean(document.querySelector('dialog pre b'))"), false);
+        assert.equal(await evaluate("document.querySelector('dialog').textContent.includes('Празно (NULL)') && document.querySelector('dialog').textContent.includes('Празан текст')"), true);
+        await evaluate("[...document.querySelectorAll('dialog button')].find(b => b.closest('section')?.textContent.includes('Избор комисије') && b.textContent === 'Учитај пуне вредности').click()");
+        await wait("document.querySelector('dialog').textContent.includes('Један размак')", "literal space");
+        await choose("Следећа страница");
+        await wait("document.querySelectorAll('dialog article').length === 1 && document.querySelector('dialog').textContent.includes('Страница 2')", "next page");
+        await choose("Претходна страница");
+        await wait("document.querySelectorAll('dialog article').length === 20", "previous page");
+      }
+      if (point !== 4) {
+        await choose("Историја ставке");
+        await wait("document.querySelector('dialog article')?.textContent.includes('Опис ставке')", "physical item history");
+      }
+      await choose("Затвори историју");
+      await wait("!document.querySelector('dialog[open]')", "history closed");
+    }
+    assert.equal(control.calls.some(op => /^(POST lock|PUT heartbeat|POST release|POST izmene)$/.test(op)), false);
+  });
+  await scenario("91.8.C history preserves draft and rejects late previous identity data", async () => {
+    await open();
+    await edit();
+    await choose("Историја измена");
+    await wait("document.querySelectorAll('dialog article').length === 20", "history during edit");
+    await choose("Затвори историју");
+    assert.equal(await evaluate(el(input) + ".value"), "01:30");
+    assert.deepEqual(commands(), []);
+    control.deliverReply = null;
+    control.delayReply = "GET istorija";
+    await choose("Историја измена");
+    await check(() => Boolean(control.deliverReply));
+    control.userId = 102;
+    await evaluate('void window.testAccess.check()');
+    await wait('document.querySelector("#pgi-auth-title")?.textContent === "Сесија припреме је завршена"', "terminal identity");
+    control.deliverReply();
+    await wait("window.testClient.getQueryCache().getAll().length === 0", "old history cache removed");
+    assert.equal(await evaluate("Boolean(document.querySelector('[data-monthly-preparation], dialog[open]'))"), false);
+    assert.deepEqual(commands(), []);
+    delete control.userId;
+  });
   await scenario("A33 A34 native reload and close warning without RELEASE", async () => {
     await open();
     await edit();

@@ -12,6 +12,7 @@ import MonthlyPreparationControls, {
 import toast from "react-hot-toast";
 import MonthlyPreparationTable from "../features/monthlyPreparation/MonthlyPreparationTable";
 import MonthlyPreparationEditToolbar from "../features/monthlyPreparation/MonthlyPreparationEditToolbar";
+import MonthlyPreparationHistory, { HistoryIcon, PreparationHistoryAction } from "../features/monthlyPreparation/MonthlyPreparationHistory";
 import MonthlyPreparationConflictDialog, { MonthlyPreparationDiscardDialog, MonthlyPreparationLeaveDialog, ReleaseWarning } from "../features/monthlyPreparation/MonthlyPreparationConflictDialog";
 import { getMonthlyPreparation } from "../services/apiMMPreparation";
 import { usePreparationEditSession } from "../features/monthlyPreparation/usePreparationEditSession";
@@ -233,9 +234,10 @@ function PreparationSplitter({ tableShare, onResize }) {
   );
 }
 
-function PreparationResults({ data, commission, fetching, filter, pageSize, onPageSizeChange, tableShare, onResize, showEditors, canEdit, onEdit, lov }) {
+function PreparationResults({ data, committedEvents, access, commission, fetching, filter, pageSize, onPageSizeChange, tableShare, onResize, showEditors, canEdit, onEdit, lov }) {
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState(null);
+  const [history, setHistory] = useState(null);
 
   const search = filter.trim().toLocaleLowerCase("sr");
   const groups = search ? data.dogadjaji.filter((event) => matchesEvent(event, search, data.tipd, commission.sifra)) : data.dogadjaji;
@@ -253,6 +255,13 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
   function changePage(nextPage) {
     setPage(nextPage);
     setSelection(null);
+  }
+
+  function openHistory() {
+    const committed = committedEvents.find(group => eventKey(group) === eventKey(selected.event));
+    const item = data.tipd === 4 ? null :
+      committed?.stavke.find(row => row.id_pi_dd === selected.item?.id_pi_dd) ?? null;
+    if (committed) setHistory({ event: committed, item, scope: access, commission: commission.sifra });
   }
 
   const rowNumber = event
@@ -277,6 +286,7 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
           {search && <span>Пронађени догађаји: <strong>{groups.length}</strong></span>}
           {search && data.tipd !== 4 && <span>Пронађене ставке: <strong>{foundRows}</strong></span>}
           {fetching && <span role="status" aria-label="Освежавање података"><SpinnerMini /></span>}
+          {selected && <PreparationHistoryAction onClick={openHistory}><HistoryIcon />Историја измена</PreparationHistoryAction>}
         </Counts>
         <MonthlyPreparationPagination page={currentPage} pageCount={pageCount} onPageChange={changePage}
           pageSize={pageSize} onPageSizeChange={onPageSizeChange} />
@@ -295,6 +305,7 @@ function PreparationResults({ data, commission, fetching, filter, pageSize, onPa
             showEditors={showEditors} canEdit={canEdit} onEdit={onEdit} lov={lov} />
         </SplitArea>
       ) : tablePane}
+      {history && <MonthlyPreparationHistory {...history} onClose={() => setHistory(null)} />}
     </Results>
   );
 }
@@ -682,7 +693,8 @@ export default function MonthlyPreparation() {
         <div role="status" aria-label="Учитавање података"><Spinner /></div>
       ) : validYear && data && (!errorQuery || hasDraft) && (
         <PreparationResults key={`${year}-${period.month}-${period.tipd}-${pageSize}-${filter}`}
-          data={{ ...data, dogadjaji: projectedEvents }} commission={commission} fetching={dataQuery.isFetching}
+          data={{ ...data, dogadjaji: projectedEvents }} committedEvents={data.dogadjaji} access={access}
+          commission={commission} fetching={dataQuery.isFetching}
           showEditors={showEditors} canEdit={canEdit} onEdit={editValue} lov={lov}
           filter={filter} pageSize={pageSize} onPageSizeChange={setPageSize}
           tableShare={tableShare} onResize={setTableShare} />

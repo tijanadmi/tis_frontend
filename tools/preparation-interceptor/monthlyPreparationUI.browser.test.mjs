@@ -145,6 +145,31 @@ async function runPage(t, navigation, production = false) {
           podrzaneTacke: [1, 2, 3, 4],
         }, control.profileStatus ?? 200);
         if (path.endsWith("/vrste-dogadjaja")) return json({ vrste: [{ id: "47", sifra: "47", naziv: "Test" }] });
+        if (path.endsWith("/istorija")) {
+          const { searchParams } = url;
+          const second = searchParams.has("cursor");
+          const item = searchParams.get("obuhvat") === "stavka";
+          if (item && searchParams.get("idPiDd") !== "9999999999999999999") return json({ code: "history_not_found" }, 404);
+          return json({
+            sledeciKursor: !second && !item ? "next-mock-page" : null,
+            operacije: Array.from({ length: item || second ? 1 : 20 }, (_, index) => ({
+              idOperacije: String((second ? 20 : 0) + index + 1),
+              vreme: "2026-12-23T13:54:15.123456Z", korisnik: null, izvor: "WEB",
+              komisija: { sifra: null, naziv: null },
+              izmene: [
+                { idIstorije: "9999999999999999997", labela: item ? "Опис ставке" : "Текст догађаја",
+                  prethodno: { stanje: "null", duzina: null }, novo: { stanje: "content", duzina: 15000 } },
+                { idIstorije: "9999999999999999998", labela: "Избор комисије",
+                  prethodno: { stanje: "empty", duzina: 0 }, novo: { stanje: "content", duzina: 1 } },
+              ],
+            })),
+          });
+        }
+        if (path.endsWith("/istorija/vrednosti")) {
+          const id = url.searchParams.get("idIstorije");
+          return json({ idIstorije: id, prethodno: { stanje: "null", vrednost: null },
+            novo: { stanje: "content", vrednost: id.endsWith("8") ? " " : "<b>историја</b>\n" + "Љ😀".repeat(5000) } });
+        }
         if (path.endsWith("/release")) {
           releases++;
           request.resume();
