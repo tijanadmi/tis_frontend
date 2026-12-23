@@ -16,7 +16,7 @@ const Window = styled.dialog`
   width: min(64rem, 94vw);
   max-height: 85vh;
   overflow: auto;
-  padding: 1.5rem;
+  padding: clamp(1.6rem, 4vw, 2.6rem);
   color: var(--color-grey-800);
   background: var(--color-grey-0);
   border: 1px solid var(--color-grey-300);
@@ -24,18 +24,40 @@ const Window = styled.dialog`
   box-shadow: var(--shadow-lg);
 
   &::backdrop { background: var(--backdrop-color); }
-  h3 { margin-block-end: .65rem; }
-  p { margin-block: .4rem; }
+  h3 { margin-block-end: 1rem; font-size: 2rem; line-height: 1.3; }
+  p { margin-block: .65rem; line-height: 1.5; }
   dt { margin-top: .35rem; font-weight: 600; }
   dd { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10rem; overflow: auto; }
-  article + article { border-top: 1px solid var(--color-grey-300); margin-top: .7rem; padding-top: .6rem; }
+  article + article { border-top: 1px solid var(--color-grey-300); margin-top: 1.2rem; padding-top: 1rem; }
 `;
 
 const Actions = styled.div`
   display: flex;
   flex-wrap: wrap;
-  gap: .5rem;
-  margin-top: 1rem;
+  gap: .8rem;
+  margin-top: 1.6rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--color-grey-300);
+
+  button {
+    min-height: 4.2rem;
+    padding: .8rem 1.2rem;
+    white-space: normal;
+    border: 1px solid transparent;
+  }
+  button[data-tone="neutral"] {
+    color: var(--color-grey-800);
+    background: var(--color-grey-0);
+    border-color: var(--color-grey-400);
+  }
+  button[data-tone="neutral"]:enabled:hover { background: var(--color-grey-100); }
+  button[data-tone="discard"] { color: #9a3412; background: #fff7ed; border-color: #c2410c; }
+  button[data-tone="discard"]:enabled:hover { background: #ffedd5; }
+  .dark-mode & button[data-tone="discard"] { color: #fed7aa; background: #431407; border-color: #fb923c; }
+  .dark-mode & button[data-tone="discard"]:enabled:hover { background: #652507; }
+  button[data-tone="save"] { color: #fff; background: #166534; border-color: #15803d; }
+  button[data-tone="save"]:enabled:hover { background: #14532d; }
+  button:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
   button:disabled { opacity: .55; cursor: not-allowed; }
 `;
 
@@ -103,6 +125,8 @@ function Comparison({ entry, current, eventTypes }) {
 export default function MonthlyPreparationConflictDialog({
   resolution, events, eventTypes, loading, readError, canResolve, onRead, onDrop, onRebase, onDismiss,
 }) {
+  const readHelp = useId();
+  const continueHelp = useId();
   const unknown = resolution.kind === "unknown";
   const entries = unknown ? [...resolution.draft.changes.values()] : (resolution.entry ? [resolution.entry] : []);
   const targets = entries.map((entry) => findPreparationDraftTarget(resolution.draft, entry, events));
@@ -124,16 +148,18 @@ export default function MonthlyPreparationConflictDialog({
         <Comparison key={JSON.stringify([entry.key, entry.itemId, entry.field])}
           entry={entry} current={targets[index]} eventTypes={eventTypes} />
       ))}
+      <p id={readHelp}>Поново учитава тренутне податке из базе без одбацивања локалних измена.</p>
+      {unknown && <p id={continueHelp}>Омогућава наставак рада на основу тренутних података из базе, без поновног слања претходног захтева за чување.</p>}
       <Actions>
-        <Button type="button" size="small" disabled={loading} onClick={onRead}>Прочитај тренутне податке</Button>
+        <Button type="button" size="small" disabled={loading} onClick={onRead} aria-describedby={readHelp}>ОСВЕЖИ ПОДАТКЕ ИЗ БАЗЕ</Button>
         <Button type="button" size="small" variation="secondary"
           disabled={loading || (unknown ? !canResolve : entries.length === 0)} onClick={onDrop}>
           {unknown ? "Одбаци нацрт и прихвати тренутне податке" : (events && !targets[0] ? "ОДБАЦИ НЕДОСТУПНУ ИЗМЕНУ" : "ПРИХВАТИ ВРЕДНОСТ ИЗ БАЗЕ")}
         </Button>
         <Button type="button" size="small" variation="secondary"
           disabled={loading || !canResolve || !entries.length || targets.some((target) => !target) || requiresChangedBatch}
-          onClick={onRebase}>
-          {unknown ? "Припреми нови нацрт" : "ЗАДРЖИ МОЈУ ИЗМЕНУ"}
+          onClick={onRebase} aria-describedby={unknown ? continueHelp : undefined}>
+          {unknown ? "НАСТАВИ СА ИЗМЕНАМА" : "ЗАДРЖИ МОЈУ ИЗМЕНУ"}
         </Button>
         <Button type="button" size="small" variation="secondary" onClick={onDismiss}>Затвори</Button>
       </Actions>
@@ -157,10 +183,10 @@ export function MonthlyPreparationLeaveDialog({ canSave, saving, onSave, onDisca
     <Dialog title="Имате несачуване измене" onDismiss={onStay}>
       <p>Изаберите шта желите да урадите пре наставка.</p>
       <Actions>
-        <Button type="button" size="small" disabled={!choices.includes("save")} onClick={onSave}>Сачувај и настави</Button>
-        <Button type="button" size="small" variation="secondary" disabled={!choices.includes("discard")}
+        <Button type="button" size="small" data-tone="save" disabled={!choices.includes("save")} onClick={onSave}>Сачувај и настави</Button>
+        <Button type="button" size="small" variation="secondary" data-tone="discard" disabled={!choices.includes("discard")}
           onClick={onDiscard}>Одбаци измене и настави</Button>
-        <Button type="button" size="small" variation="secondary" disabled={!choices.includes("stay")} onClick={onStay}>Остани</Button>
+        <Button type="button" size="small" variation="secondary" data-tone="neutral" disabled={!choices.includes("stay")} onClick={onStay}>Остани</Button>
       </Actions>
     </Dialog>
   );

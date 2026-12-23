@@ -90,6 +90,7 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
   for (const stayFirst of [true, false]) {
     await scenario("UI16 first pointer click after focus " + (stayFirst ? "stay" : "save"), async () => {
       await open();
+      await evaluate(`document.documentElement.classList.toggle("dark-mode", ${!stayFirst})`);
       await edit();
       await press(day);
       await dialog();
@@ -107,6 +108,14 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
         return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
       })()`);
       await wait("uiTarget && !uiTarget.disabled", "enabled decision");
+      assert.deepEqual(await evaluate(`[...uiDialog.querySelectorAll("button")].map(button => {
+        const style = getComputedStyle(button);
+        return [button.dataset.tone, style.backgroundColor, style.borderLeftWidth];
+      })`), [
+        ["save", "rgb(22, 101, 52)", "1px"],
+        ["discard", stayFirst ? "rgb(255, 247, 237)" : "rgb(67, 20, 7)", "1px"],
+        ["neutral", stayFirst ? "rgb(255, 255, 255)" : "rgb(24, 33, 47)", "1px"],
+      ]);
       const initial = await point();
       const authCount = () => control.calls.filter(x => x === "GET get_user_by_token").length;
       const before = authCount();
@@ -335,6 +344,9 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
     await press(day);
     await accept();
     await ready("[data-conflict]");
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("dialog[open] button[aria-describedby]")].map(button => [
+      button.textContent.trim(), Boolean(document.getElementById(button.getAttribute("aria-describedby"))?.textContent),
+    ])`), [["ОСВЕЖИ ПОДАТКЕ ИЗ БАЗЕ", true], ["НАСТАВИ СА ИЗМЕНАМА", true]]);
     await press(logout);
     await at(prep);
     assert.deepEqual(commands(), ["POST izmene"]);
@@ -612,6 +624,13 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
     await evaluate('window.dispatchEvent(new Event("focus"))');
     await wait('document.querySelector("#pgi-auth-title") && !document.querySelector("[data-monthly-preparation], dialog[open]")', "locked view");
     await wait('document.activeElement?.getAttribute("aria-labelledby") === "pgi-auth-title"', "focus moved into locked view");
+    assert.equal(await evaluate(`(() => {
+      const panel = document.querySelector("main[aria-labelledby=pgi-auth-title] section");
+      const rect = panel.getBoundingClientRect();
+      return Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 1 &&
+        panel.querySelector("button").getBoundingClientRect().height >= 48 &&
+        Boolean(panel.querySelector('[aria-hidden="true"] svg'));
+    })()`), true);
     const { nodes } = await send("Accessibility.getFullAXTree");
     const accessibleNames = nodes.filter(node => !node.ignored).map(node => node.name?.value);
     assert.ok(accessibleNames.includes("Провери пријаву"));

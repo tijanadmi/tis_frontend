@@ -221,3 +221,13 @@ Provera svežeg identiteta je dodatni korak pre slanja PGI mutacije i pre prihva
 Kontrolisana reprodukcija A → B → A dovela je do obaveznog serverskog vezivanja poslovnih zahteva. Klijent uz poslovni zahtev šalje `X-PGI-Preparation-Identity: ID_USER:ID_KOR:ID_S_KOM` iz konteksta operacije. Endpoint za komisije služi inicijalnoj proveri i oglašava `identityBindingVersion: 1`. Odgovor `409 preparation_identity_mismatch` odmah zaključava prikaz i pokreće svežu proveru, bez ponavljanja odbijene mutacije. Klijent odbija rad sa backendom koji ne oglašava ugovor. RELEASE poredi centralnog vlasnika uz period i token, bez zahteva za aktivnim PGI profilom. Vodič sadrži rezultate B01–B40 i postupak koordinisanog uvođenja.
 
 E.3.3.B čeka pregled i praktičnu verifikaciju. Tačka 91.7 ostaje otvorena.
+
+### Poslovna verifikacija 23.12.2026.
+
+Na frontendu `9513817` i backendu `786ac7c` prošli su Go test, build, vet i git diff --check, Node 80/80, Chromium i interceptor 59/59 i produkcijski buildovi 5/5. Praktično su potvrđeni privremeni prekid i oporavak uz očuvane izmene, istek i ponovno sticanje lease-a, konflikt sa simuliranom Forms izmenom, izolacija pri promeni korisnika, nepoznati ishodi SAVE i RELEASE A–D i kontrolisana odjava uz čuvanje. Portal, DDN i Rad zaštite prošli su u testiranom obimu.
+
+Julski fixture `2099-07 / 20261221122515` zadržan je za dalji rad. Za stavku `1113002` potvrđena su četiri nova istorijska sloga (302–305), ukupno 11 istorijskih slogova, poslednji ID 305 i 0 lock slogova. Pre sledećeg upisa snimiti početni inventar. Čišćenje je odloženo.
+
+R01–R07, A29.4 i preostali obim A36 ostaju evidentirani. Praktični prolaz dopunjuje R06. Zadržati PRE-01 za zakasnele refresh/logout odgovore, PRE-02 za ciljani HTTPS/proxy, kolačiće i transportnu isporuku, i PRE-03 za brzo Back/Forward ponašanje. Simulirani ABA, pomeranje sata i provera accessibility stabla evidentiraju se zajedno sa ograničenjima u vodiču, odvojeno od stvarnih provera. REG-02 ostaje otvoren sa predlogom korekcije samo za Šeme.
+
+Vizuelne korekcije pripreme čuvaju postojeće auth, lease, SAVE i navigacione tokove. Poslovni rezultati iznad važe za testirane commitove. Vizuelna provera posle novih izmena, odluke o R01–R07 i formalno zatvaranje 91.7 ostaju otvoreni.

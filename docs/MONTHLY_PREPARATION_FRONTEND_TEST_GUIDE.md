@@ -680,3 +680,49 @@ go build ./...
 go vet ./...
 git diff --check
 ```
+
+## Poslovna verifikacija E.3.3.B — 23.12.2026.
+
+Testirane verzije su frontend `9513817` i backend `786ac7c`. Na poslovnom računaru prošli su Go test, build, vet i `git diff --check`, Node 80/80, Chromium i interceptor 59/59 i produkcijski build 5/5. Ranije lokalno blokirani Go paketi time su provereni.
+
+Praktično su potvrđeni oporavak nakon privremenog prekida autentifikacije sa očuvanim lokalnim izmenama, istek i ponovno sticanje zaključavanja, konflikt posle simulirane Forms izmene i izolacija lokalnih izmena pri promeni korisnika. Izvršeni su A–D za nepoznat ishod SAVE i RELEASE, i kontrolisana odjava uz prethodno čuvanje. Portal, DDN i Rad zaštite radili su u testiranom obimu. A → B → A, pomereni klijentski sat i accessibility stablo ostaju dokazi automatizovanih simulacija. Zasebna praktična provera čitačem ekrana i ciljana evidencija stvarnog HTTP 409/CORS nisu prijavljene.
+
+Za jul 2099, RUN_ID `20261221122515`, stavka `1113002`, potvrđeni su novi istorijski slogovi **302, 303, 304 i 305**. Završni inventar istorije ima **11 slogova**, poslednji ID **305**, i **0 lock slogova** za period. Fixture zadržati. Pre sledećeg upisnog testa snimiti novi početni inventar.
+
+| Rizik | Preostala provera |
+|---|---|
+| R01 | Zakasneli refresh posle odjave, PRE-01. |
+| R02 | Zakasneli logout posle nove prijave, PRE-01. |
+| R03–R05 | Ciljani HTTPS/reverse proxy, atributi kolačića i fizička ponovna isporuka posle prekida za podržane HTTP protokole, PRE-02. Ograničenje A29.4 ostaje. |
+| R06 | Završiti INT-01 u preostalom obimu. Praktična potvrda portala, DDN-a i Rada zaštite dopunjuje A36, uz otvoren REG-02 i preostalu praktičnu matricu. |
+| R07 | Izvršiti PRE-03 za brzo smenjivanje Back/Forward i potvrditi prvi cilj i indeks istorije. |
+
+### REG-02 — Šeme
+
+Lokalno je reprodukovano da Vite sa base `/sheme/` preusmeri `/` na `/sheme/`, vrati 404 sa base dijagnostikom za `/sheme?orgId=7` i vrati HTML 200 za `/sheme/?orgId=7`. Portal lokalno otvara koren porta 5104, a u produkciji koristi `/sheme/`. React Router sa sadašnjim basename-om `/sheme` generiše `/sheme?orgId=7` za korensku rutu sa query parametrima. Sa basename-om `/sheme/` isti pregled generiše `/sheme/?orgId=7`. `OrgSelect` koristi `setSearchParams` pri postavljanju podrazumevane ili izabrane organizacije. Posle tog klijentskog prelaza stranica može raditi do F5, kada Vite prvi put dobija zahtev za putanju bez završne kose crte.
+
+Ispravka je ograničena na Šeme. Router koristi `import.meta.env.BASE_URL`, a lokalni Vite dev i preview preusmeravaju tačan `/sheme`, `/sheme/sheme` i `/sheme/sheme/` na `/sheme/` sa 308 uz očuvanje celog query stringa. SPA fallback za nepoznatu putanju unutar aplikacije čuva query i fragment.
+
+| Lokalna provera REG-02 | Dev | Produkcijski build u Vite preview-u |
+|---|---|---|
+| Ulaz stvarnim linkom portala, podrazumevana organizacija 1 | PASS | PASS |
+| Direktni ulaz bez i sa završnom kosom crtom i `orgId=7` | PASS | PASS |
+| Duplirani koren i nepoznata ruta, bez gubitka parametara | PASS | PASS |
+| F5 i očuvanje organizacije i URL-a | PASS | PASS |
+| Izbor 8, Back na 7 i Forward na 8 | PASS | PASS |
+| Povratak na portal i odjava, jedan presretnuti POST | PASS | PASS |
+
+Chromium je koristio stvarne lokalne stranice portala i Šema sa sintetičkim API odgovorima. HTTP test je proverio i očuvanje dupliranih ključeva, enkodiranih vrednosti i praznog parametra u `Location`. Produkcijski build Šema je PASS.
+
+Stvarni produkcijski reverse proxy je **NOT RUN**. Lokalni Vite hook se ne izvršava pri serviranju statičkog build-a iza proxy-ja. Na tom sloju treba preusmeriti iste tačne ulazne putanje pre SPA fallback-a uz očuvanje izvornog query stringa, pa proveriti kanonski ulaz, F5, putanje asseta i odsustvo duplog prefiksa. Portal link i zajednička autentifikacija nisu menjani.
+
+### Ciljana praktična provera vizuelnih izmena
+
+1. U svetloj i tamnoj temi proveriti centriranje, ikone, čitljivost i fokus tastature na privremenom i završenom ekranu. Proveriti „Провери пријаву“ i „Иди на пријаву“. Proceniti i čitač ekrana.
+2. Uz odobren testni draft otvoriti dijalog nesačuvanih izmena i prebaciti fokus na drugi tab pa nazad. Proveriti neutralno, narandžasto i zeleno dugme, zadržavanje položaja pri proveri lease-a i prvi klik za „Остани“ i „Сачувај и настави“. Izbrojati SAVE i RELEASE u Network panelu.
+3. Na odobrenom fixture-u i uz postojeći kontrolisani interceptor proveriti nove nazive i objašnjenja u dijalogu nepoznatog SAVE ishoda, kontrast upozorenja i dugmad za nepotvrđen RELEASE. Osvežavanje treba da zadrži lokalne izmene, a nastavak rada da ne ponovi prethodni SAVE. Uporediti I/H/L sa početnim stanjem. Fixture zadržati posle provere.
+4. Na stvarnom ciljnom reverse proxy-ju ponoviti REG-02 za ulaz preko portala, izbor organizacije i F5, direktne URL-ove sa i bez završne kose crte, duplirani koren i očuvanje `orgId` i dodatnih parametara.
+
+Procena za vizuelne korake 1–3 je 15–25 minuta aktivnog rada. Ovaj prolaz ne ponavlja završeni praktični ciklus, a 91.7 ostaje formalno otvorena.
+
+Lokalne provere novih vizuelnih izmena su PASS. Node 80/80, Chromium i interceptor 59/59 i produkcijski build 5/5. Testovi UI-16 potvrdili su nepromenjene koordinate tokom ponovne provere lease-a i prvi klik za ostanak i čuvanje. Chromium je proverio boje i ivice dugmadi u obe teme, novi tekst akcija i povezana objašnjenja, centriran panel, ikonu i veličinu dugmeta tokom blokade. Vite je prijavio poznato neblokirajuće upozorenje o veličini paketa.
