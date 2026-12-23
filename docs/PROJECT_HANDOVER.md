@@ -39,6 +39,7 @@ Zadržani Oracle testni fixture je **jul 2099, RUN_ID `20261221122515`**. Stavka
 
 ## Dokumentacija
 
+- [Korisničko uputstvo 0.9 — nacrt završne verzije](MONTHLY_PREPARATION_USER_GUIDE_DRAFT.md) sadrži šest lokalnih ilustracija sa demonstracionim podacima. Pre verzije 1.0 praktično proveriti korake i nazive komandi, potvrditi službene nazive svih osam komisija i oznaku sedme, dopuniti označena mesta autentičnim snimcima i proveriti štampu i PDF. Izvorni lokalni nacrt ostaje sačuvan van commita.
 - [Vodič, matrica i praktična regresija](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md)
 - [Plan editovanja i pretprodukcijske odluke](MONTHLY_PREPARATION_EDITING_PLAN.md)
 - [Frontend kontekst i pokretanje aplikacija](FRONTEND_CONTEXT.md)
