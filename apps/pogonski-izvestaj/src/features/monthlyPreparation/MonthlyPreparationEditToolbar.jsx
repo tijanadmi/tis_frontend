@@ -1,5 +1,7 @@
 import styled from "styled-components";
 import Button from "@tis/ui/Button";
+import { HiOutlinePencilSquare, HiOutlineCheck, HiOutlineXMark, HiOutlineLockClosed, HiOutlineArrowPath } from "react-icons/hi2";
+import { PreparationAction, PreparationGuideAction } from "./PreparationAction";
 
 const Bar = styled.div`
   flex-shrink: 0;
@@ -14,7 +16,7 @@ const Actions = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .35rem .75rem;
+  gap: .35rem .7rem;
 
   button:disabled {
     opacity: .55;
@@ -24,7 +26,7 @@ const Actions = styled.div`
 
 const Status = styled.div`
   display: flex;
-  gap: .35rem .75rem;
+  gap: .35rem .7rem;
   align-items: baseline;
   min-block-size: 2lh;
   flex-wrap: wrap;
@@ -51,18 +53,18 @@ const reviewErrors = {
   lock_busy: "Закључавање је тренутно заузето. Проверите стање периода.",
 };
 
-const EditButton = styled(Button)`
+const EditButton = styled(PreparationAction)`
   &[data-action="save"] {
     display: inline-grid;
     font-weight: 700;
-    > span { grid-area: 1 / 1; }
+    > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 7px; }
     > [aria-hidden="true"] { visibility: hidden; }
   }
   &[hidden] { display: inline-flex; visibility: hidden; }
   &[data-action="start"]:enabled { background: #2563eb; color: white; }
   &[data-action="save"]:enabled { background: #166534; color: white; }
-  &[data-action="finish"] { border: 1px solid var(--color-red-700); }
-  &[data-action="discard"] { border: 1px solid var(--color-yellow-700); }
+  &[data-action="finish"]:enabled { background: #b91c1c; color: white; }
+  &[data-action="discard"]:enabled { background: #9a3412; color: white; }
   &:disabled { opacity: .55; }
 `;
 
@@ -106,24 +108,25 @@ export default function MonthlyPreparationEditToolbar({
     <Bar data-preparation-toolbar role="group" aria-label="Измене месечне припреме">
       <Actions>
         <EditButton data-action="start" type="button" size="small" disabled={saving || !session.canStart} onClick={session.start}>
-          Започни измене
+          <HiOutlinePencilSquare aria-hidden="true" />Започни измене
         </EditButton>
         <EditButton data-action="save" type="button" size="small" disabled={!canSave || saving} onClick={onSave}>
-          <span aria-hidden={saving || undefined}>Сачувај измене</span>
-          <span aria-hidden={!saving || undefined}>Чување измена…</span>
+          <span aria-hidden={saving || undefined}><HiOutlineCheck aria-hidden="true" />Сачувај измене</span>
+          <span aria-hidden={!saving || undefined}><HiOutlineCheck aria-hidden="true" />Чување измена…</span>
         </EditButton>
-        <EditButton hidden={!dirtyCount} data-action="discard" type="button" size="small" variation="secondary" disabled={!dirtyCount || saving || resolution?.kind === "unknown"} onClick={onDiscard}>Одбаци измене</EditButton>
+        <EditButton hidden={!dirtyCount} data-action="discard" type="button" size="small" variation="secondary" disabled={!dirtyCount || saving || resolution?.kind === "unknown"} onClick={onDiscard}><HiOutlineXMark aria-hidden="true" />Одбаци измене</EditButton>
         <EditButton data-action="finish" type="button" size="small" variation="secondary" disabled={saving || resolution?.kind === "unknown" || !(session.canFinish ||
             (dirtyCount > 0 && ["editing", "verifying", "uncertain", "lost"].includes(session.phase)))} onClick={onFinish}>
-          Заврши измене
+          <HiOutlineLockClosed aria-hidden="true" />Заврши измене
         </EditButton>
         <EditButton hidden={!canRecheck || saving} data-action="recheck" type="button" size="small" variation="secondary"
-          disabled={!canRecheck || saving} onClick={session.recheck}>Провери стање</EditButton>
+          disabled={!canRecheck || saving} onClick={session.recheck}><HiOutlineArrowPath aria-hidden="true" />Провери стање</EditButton>
         {session.phase === "lost" && dirtyCount > 0 && <Button type="button" size="small" variation="secondary"
           disabled={saving || !session.online} onClick={onRecoverLease}>Поново преузми закључавање</Button>}
         {resolution && <Button type="button" size="small" variation="secondary" disabled={saving} onClick={onRecovery}>
           {resolution.kind === "unknown" ? "Провери исход чувања" : "Упореди конфликт"}
         </Button>}
+        <PreparationGuideAction />
       </Actions>
       <Status>
         <span role="status">

@@ -1,6 +1,6 @@
 # 91.8.A — Pregled istorije izmena mesečne pripreme PGI
 
-91.8.A je odobrena, a 91.8.B je prihvaćena u repository obimu uz otvorenu Oracle proveru. U 91.8.C implementirane su obe HTTP rute i, prema odobrenom proširenju obima, frontend dijalog. Izmene čekaju pregled i praktičnu verifikaciju.
+91.8.A je odobrena, a 91.8.B/C implementirane i praktično verifikovane 24.12.2026. u obimu navedenom u poslednjem odeljku. Formalno zatvaranje i dalje čeka poslovnu potvrdu završnih korekcija A.
 
 ## Obuhvat i postojeći izvori
 
@@ -147,3 +147,27 @@ Lokalna verifikacija 91.8.C: Node **80/80 PASS**, Chromium i interceptor **61/61
 - [Specifikacija autorizacije](../../../go_workspace/ddn_rdc/docs/AUTHORIZATION_SPECIFICATION.md) i [backend kontekst](../../../go_workspace/ddn_rdc/docs/BACKEND_CONTEXT.md).
 - [Oracle SAVE i istorija](../../../go_workspace/ddn_rdc/repository/oraclerepo/piMMPreparationSave.go), [read query](../../../go_workspace/ddn_rdc/repository/oraclerepo/piMMPreparation.go) i [HTTP vezivanje identiteta](../../../go_workspace/ddn_rdc/cmd/api/piMMPreparationIdentity.go).
 - [Frontend plan editovanja](MONTHLY_PREPARATION_EDITING_PLAN.md), [formatiranje prikaza](../apps/pogonski-izvestaj/src/features/monthlyPreparation/preparationDisplay.js) i [forma](../apps/pogonski-izvestaj/src/pages/MonthlyPreparation.jsx).
+
+## Poslovna verifikacija 24.12.2026.
+
+Na poslovnom računaru, frontend 0c6d68f i backend c95f3fd kao polazište za završne korekcije. EMSDB19CTEST. Kompletna Go regresija, ciljani HTTP i repository testovi, build i vet PASS. Node 80/80 PASS, Chromium i interceptor 61/61 PASS nakon zaustavljanja ranije pokrenutih dev servera. Produkcijski buildovi pet aplikacija PASS. Posle promene redosleda polja istorije PGI build i praktična vizuelna provera PASS. Oracle read-only precheck PASS.
+
+- REG-02 Šeme: portal, F5, Back/Forward i promena organizacije PASS; stvarni produkcijski reverse proxy još nije proveren.
+- Istorija događaja i stavki T1–T4, grupisanje prema ID_OPERACIJE, pregled istorije drugih komisija PASS. Korisnik Miloš (DV, ID_USER=4, ID_KOR=10, ID_S_KOM=4) pregledao je izmene korisnika Tijana iz ZAM komisije.
+- Očuvanje lokalnih izmena, selekcije i zaključavanja pri istoriji PASS. CLOB preko 4000 karaktera sa ćirilicom i razlikovanje NULL i jednog razmaka PASS.
+- Prvi klik po povratku fokusa, privremeni gubitak prijave i automatski oporavak sa draftom, promena identiteta uz uklanjanje prethodnih lokalnih izmena PASS.
+- Istek, ponovno preuzimanje i oslobađanje zaključavanja PASS.
+- Interceptor A: intercepted=1, forwarded=0, interception=off PASS. Osvežavanje kod nepotvrđenog SAVE ishoda čuva lokalnu izmenu bez ponovnog slanja zahteva PASS.
+- Paginacija preko 20 operacija i odbacivanje zakasnelih odgovora potvrđeni su automatizovano. Nisu praktično provereni na stvarnom fixture-u.
+
+Jul 2099, RUN_ID 20261221122515: PI_DD_HIST 13, PI_DDD_HIST 3, aktivna zaključavanja 0. Ovaj podatak ne potvrđuje odsustvo fizičkih isteklih lock slogova. Fixture ostaje sačuvan. Prethodni inventari predstavljaju istorijske preseke.
+
+### Završni obuhvat A
+
+Kompaktne komande, redizajn dijaloga konflikta/nepoznatog SAVE ishoda i uputstvo 1.0 kandidat u zasebnoj kartici. Završne korekcije zahtevaju poslovnu potvrdu obe teme, manje rezolucije, skrolovanja dugih vrednosti i stalno vidljivih komandi, stabilnosti prvog klika, očuvanja drafta/lock-a pri otvaranju uputstva i produkcijskog base path-a. Preuzimanje/štampa PDF-a i povratak na formu proveriti tokom aktivnih izmena. Autentične ilustracije i službeni nazivi komisija još se čekaju. Originalno lokalno uputstvo je sačuvano. Faze 91.7 i 91.8 ostaju formalno otvorene. R01–R07 i PRE-01–PRE-03 ostaju otvoreni.
+
+### Lokalne provere završnih korekcija A
+
+Node 80/80 PASS. Chromium i interceptor 61/61 PASS, uključujući UI-16, navigaciju i istoriju. Dodatno ponovljen ciljani Chromium test sa stvarnim otvaranjem uputstva u novom tabu, očuvanjem lokalne vrednosti i broja SAVE zahteva, dimenzijama akcija 33 px i footerom konflikta u svetloj temi 1280 px i tamnoj 800 px: PASS. Produkcijski build svih pet aplikacija PASS uz poznata Vite upozorenja o veličini većih paketa. Stvarni Vite preview HTML i PDF na /pogonski-izvestaj/monthly-preparation-guide/ PASS; public i build kopije imaju identične SHA-256 vrednosti. PDF generisan lokalno u Chromium-u, 15 stranica, finalna vizuelna kontrola štampe predstoji. HTML tema prati browser/OS prefers-color-scheme. Uputstvo sadrži samo demonstracioni materijal i statički je Vite resurs. Konačna provera izgleda i ponašanja u poslovnom okruženju predstoji.
+
+Git diff --check PASS uz LF/CRLF upozorenja. Go izvor nije menjan, pa Go regresija nije ponavljana u ovoj iteraciji. Nijedan Oracle upit, DDL, DML ili cleanup nije izvršen.

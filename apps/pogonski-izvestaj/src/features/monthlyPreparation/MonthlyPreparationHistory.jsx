@@ -1,8 +1,9 @@
-﻿import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { HiOutlineClock } from "react-icons/hi2";
 import styled from "styled-components";
 import Button from "@tis/ui/Button";
+import { PreparationAction } from "./PreparationAction";
 import { getPreparationHistory } from "../../services/apiMMPreparation";
 import { eventTime, preparationCommissionNames, preparationItemValues, reportDate } from "./preparationDisplay";
 
@@ -42,7 +43,7 @@ const Action = styled(Button)`
   &[aria-selected="true"] { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
 `;
 
-export const PreparationHistoryAction = styled(Action).attrs({ size: "small", type: "button" })`
+export const PreparationHistoryAction = styled(PreparationAction).attrs({ size: "small", type: "button" })`
   display: inline-flex;
   align-items: center;
   gap: .6rem;
@@ -112,7 +113,7 @@ function operationTime(utc) {
   return timeFormat.format(date) + (fraction ? "," + fraction : "");
 }
 
-function HistoryContext({ event, item, commission }) {
+export function HistoryContext({ event, item, commission }) {
   const tipd = event.kljuc.id_s_tipd;
   const original = item?.original;
   const { eventType, duration } = preparationItemValues(item, tipd, commission);

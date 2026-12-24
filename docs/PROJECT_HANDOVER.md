@@ -1,10 +1,10 @@
 # PGI mesečna priprema — predaja projekta
 
-Stanje 23.12.2026.
+Stanje 24.12.2026. — završne korekcije A i priprema produkcije B, lokalni pregled.
 
 ## Polazište za nastavak
 
-- Frontend `tis_frontend` i backend `ddn_rdc` koriste granu `main`. Poslednje verzije praktično testirane na poslovnom računaru su frontend `9513817` i backend `786ac7c`.
+- Frontend `tis_frontend` i backend `ddn_rdc` koriste granu `main`. Poslednja poslovna verifikacija je 24.12.2026. Polazište završnih korekcija je frontend `0c6d68f` i backend `c95f3fd`.
 - Poslovni workspace je `D:\react_workspace\tis_frontend` i `D:\go_workspace\ddn_rdc`. Kućni workspace je pod `E:\Tijana`.
 - Polazište pre istorije je frontend `f30180baee50fb3c34f7a1f52b8ec12dc5b29acf` i backend `6603fb3bb2b987fa83b0f96d5b14f4eb848d26ea`. Izmene 91.8.B/C odobrene su za objavu na `origin/main` radi poslovne verifikacije. Pre nastavka proveriti lokalni status i usklađenost oba repozitorijuma sa udaljenom granom. Korisničko uputstvo sačuvati van commita.
 
@@ -21,7 +21,7 @@ Stanje 23.12.2026.
 
 PGI poslovne rute zahtevaju `X-PGI-Preparation-Identity`. Inicijalni poziv komisija oglašava `identityBindingVersion: 1`. Pri nepodudaranju aplikacija sklanja poslovni prikaz i proverava identitet. Lokalni draft i token zaključavanja drže se u memoriji. SAVE ima transakcionu proveru profila i originalnih vrednosti. Mutacije se ne ponavljaju automatski.
 
-## Poslednje poslovne provere
+## Istorijski rezultati 23.12.2026.
 
 Go test/build/vet i Git diff check PASS, Node 80/80, Chromium i interceptor 59/59, pet produkcijskih buildova PASS. Potvrđeni su auth oporavak sa draftom, istek i ponovno sticanje lease-a, Forms konflikt, promena korisnika, A–D za nepoznati SAVE/RELEASE i odjava uz čuvanje. Portal, DDN i Rad zaštite provereni su u prijavljenom obimu. Matrica B01–B40 opisuje zasebne automatizovane dokaze, uključujući ABA i proveru accessibility stabla.
 
@@ -35,11 +35,11 @@ Zadržani Oracle testni fixture je **jul 2099, RUN_ID `20261221122515`**. Stavka
 2. Sačuvati evidenciju stvarnog CORS preflight-a i odbijanja neusaglašenog identiteta na usklađenom paru verzija. U produkciji uvesti sve backend instance sa novim ugovorom pre frontenda dok je PGI saobraćaj pauziran.
 3. REG-02 za Šeme je objavljen u commitu `7945ec8` i lokalno potvrđen u dev i build preview režimu. Šeme koriste basename iz Vite BASE_URL. Lokalni Vite normalizuje ulazne putanje i duplirani koren uz očuvanje query stringa. Pre produkcijskog puštanja proveriti kanonizaciju i SPA fallback na stvarnom reverse proxy-ju.
 4. R01–R07 i PRE-01–PRE-03 ostaju otvoreni. Potrebne su provere zakasnelog refresh/logout odgovora, ciljanog HTTPS/proxy okruženja i ponovne transportne isporuke, preostala praktična regresija drugih aplikacija i brzo Back/Forward ponašanje. Zadržati A29.4 i A36.
-5. E.3.4, E.3.5, 91.7 i 91.8 ostaju formalno otvorene. 91.8.A je odobrena, a 91.8.B/C prihvaćene su u dostavljenom obimu. Sledeći korak je poslovna verifikacija prema [redosledu provera 91.8](MONTHLY_PREPARATION_HISTORY_PLAN.md#praktična-provera-na-poslovnom-računaru). Node 80/80, Chromium i interceptor 61/61, buildovi 5/5, Go build, vet i Git provere su prošli. Go HTTP test je kompajliran, a Windows Application Control je u završnoj kompletnoj regresiji blokirao `cmd/api`, `models`, `token` i `util`. Repository i test support su prošli. Faza 91.9 nije započeta.
+5. E.3.4, E.3.5, 91.7 i 91.8 ostaju formalno otvorene. 91.8.A je odobrena, a 91.8.B/C prihvaćene su u dostavljenom obimu. Prethodno planirana poslovna verifikacija je izvršena 24.12.2026. prema [redosledu provera 91.8](MONTHLY_PREPARATION_HISTORY_PLAN.md#praktična-provera-na-poslovnom-računaru). Node 80/80, Chromium i interceptor 61/61, buildovi 5/5, Go build, vet i Git provere su prošli. Go HTTP test je kompajliran, a Windows Application Control je u završnoj kompletnoj regresiji blokirao `cmd/api`, `models`, `token` i `util`. Repository i test support su prošli. Faza 91.9 nije započeta.
 
 ## Dokumentacija
 
-- [Korisničko uputstvo 0.9 — nacrt završne verzije](MONTHLY_PREPARATION_USER_GUIDE_DRAFT.md) sadrži šest lokalnih ilustracija sa demonstracionim podacima. Pre verzije 1.0 praktično proveriti korake i nazive komandi, potvrditi službene nazive svih osam komisija i oznaku sedme, dopuniti označena mesta autentičnim snimcima i proveriti štampu i PDF. Izvorni lokalni nacrt ostaje sačuvan van commita.
+- [Korisničko uputstvo 1.0 — kandidat za odobrenje](MONTHLY_PREPARATION_USER_GUIDE_DRAFT.md) sadrži šest lokalnih ilustracija sa demonstracionim podacima. Pre konačnog odobrenja praktično proveriti korake i nazive komandi, potvrditi službene nazive svih osam komisija i oznaku sedme, dopuniti označena mesta autentičnim snimcima i proveriti štampu i PDF. Izvorni lokalni nacrt ostaje sačuvan van commita.
 - [Vodič, matrica i praktična regresija](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md)
 - [Plan editovanja i pretprodukcijske odluke](MONTHLY_PREPARATION_EDITING_PLAN.md)
 - [Frontend kontekst i pokretanje aplikacija](FRONTEND_CONTEXT.md)
@@ -47,3 +47,35 @@ Zadržani Oracle testni fixture je **jul 2099, RUN_ID `20261221122515`**. Stavka
 - [Backend specifikacija mesečne pripreme](../../../go_workspace/ddn_rdc/docs/MONTHLY_REPORT_SPECIFICATION.md)
 - [Specifikacija autorizacije i vezivanja identiteta](../../../go_workspace/ddn_rdc/docs/AUTHORIZATION_SPECIFICATION.md)
 - [Runbook za Oracle testne fixture-e](../../../go_workspace/ddn_rdc/docs/oracle/monthly-preparation-save/README.md)
+
+## Poslovna verifikacija 24.12.2026.
+
+Na poslovnom računaru, frontend 0c6d68f i backend c95f3fd kao polazište za završne korekcije. EMSDB19CTEST. Kompletna Go regresija, ciljani HTTP i repository testovi, build i vet PASS. Node 80/80 PASS, Chromium i interceptor 61/61 PASS nakon zaustavljanja ranije pokrenutih dev servera. Produkcijski buildovi pet aplikacija PASS. Posle promene redosleda polja istorije PGI build i praktična vizuelna provera PASS. Oracle read-only precheck PASS.
+
+- REG-02 Šeme: portal, F5, Back/Forward i promena organizacije PASS; stvarni produkcijski reverse proxy još nije proveren.
+- Istorija događaja i stavki T1–T4, grupisanje prema ID_OPERACIJE, pregled istorije drugih komisija PASS. Korisnik Miloš (DV, ID_USER=4, ID_KOR=10, ID_S_KOM=4) pregledao je izmene korisnika Tijana iz ZAM komisije.
+- Očuvanje lokalnih izmena, selekcije i zaključavanja pri istoriji PASS. CLOB preko 4000 karaktera sa ćirilicom i razlikovanje NULL i jednog razmaka PASS.
+- Prvi klik po povratku fokusa, privremeni gubitak prijave i automatski oporavak sa draftom, promena identiteta uz uklanjanje prethodnih lokalnih izmena PASS.
+- Istek, ponovno preuzimanje i oslobađanje zaključavanja PASS.
+- Interceptor A: intercepted=1, forwarded=0, interception=off PASS. Osvežavanje kod nepotvrđenog SAVE ishoda čuva lokalnu izmenu bez ponovnog slanja zahteva PASS.
+- Paginacija preko 20 operacija i odbacivanje zakasnelih odgovora potvrđeni su automatizovano. Nisu praktično provereni na stvarnom fixture-u.
+
+Jul 2099, RUN_ID 20261221122515: PI_DD_HIST 13, PI_DDD_HIST 3, aktivna zaključavanja 0. Ovaj podatak ne potvrđuje odsustvo fizičkih isteklih lock slogova. Fixture ostaje sačuvan. Prethodni inventari predstavljaju istorijske preseke.
+
+### Završni obuhvat A
+
+Kompaktne komande, redizajn dijaloga konflikta/nepoznatog SAVE ishoda i uputstvo 1.0 kandidat u zasebnoj kartici. Završne korekcije zahtevaju poslovnu potvrdu obe teme, manje rezolucije, skrolovanja dugih vrednosti i stalno vidljivih komandi, stabilnosti prvog klika, očuvanja drafta/lock-a pri otvaranju uputstva i produkcijskog base path-a. Preuzimanje/štampa PDF-a i povratak na formu proveriti tokom aktivnih izmena. Autentične ilustracije i službeni nazivi komisija još se čekaju. Originalno lokalno uputstvo je sačuvano. Faze 91.7 i 91.8 ostaju formalno otvorene. R01–R07 i PRE-01–PRE-03 ostaju otvoreni.
+
+### Produkcijska priprema B
+
+Radne Oracle skripte, nezavisan statički pregled, inventar i runbook nalaze se u backend docs/oracle/monthly-preparation-production. Skripte ostaju blokirane do potvrde identiteta i odobrenja. Nedostaju stvarne potpune definicije view-ova, paketa i zavisnosti, efektivna prava i plan kapaciteta/oporavka. Nema izvršenog Oracle DDL/DML.
+
+### Lokalne provere završnih korekcija A
+
+Node 80/80 PASS. Chromium i interceptor 61/61 PASS, uključujući UI-16, navigaciju i istoriju. Dodatno ponovljen ciljani Chromium test sa stvarnim otvaranjem uputstva u novom tabu, očuvanjem lokalne vrednosti i broja SAVE zahteva, dimenzijama akcija 33 px i footerom konflikta u svetloj temi 1280 px i tamnoj 800 px: PASS. Produkcijski build svih pet aplikacija PASS uz poznata Vite upozorenja o veličini većih paketa. Stvarni Vite preview HTML i PDF na /pogonski-izvestaj/monthly-preparation-guide/ PASS; public i build kopije imaju identične SHA-256 vrednosti. PDF generisan lokalno u Chromium-u, 15 stranica, finalna vizuelna kontrola štampe predstoji. HTML tema prati browser/OS prefers-color-scheme. Uputstvo sadrži samo demonstracioni materijal i statički je Vite resurs. Konačna provera izgleda i ponašanja u poslovnom okruženju predstoji.
+
+Git diff --check PASS uz LF/CRLF upozorenja. Go izvor nije menjan, pa Go regresija nije ponavljana u ovoj iteraciji. Nijedan Oracle upit, DDL, DML ili cleanup nije izvršen.
+
+### Završna kontrola pred commit 24.12.2026.
+
+Ghostscript render svih 15 A4 stranica PDF-a vizuelno pregledan, prelom, ćirilica, matrice i ilustracije čitljivi. Dopunjena numeracija 1/15–15/15 i ponovo pregledane sve stranice. Šest slika u HTML-u identično je odobrenim demonstracionim PNG izvorima. U tekstu i ilustracijama nisu pronađeni neodobreni lični/poslovni podaci, kredencijali ili tokeni. Javne statičke putanje /pogonski-izvestaj/monthly-preparation-guide/index.html i /pogonski-izvestaj/monthly-preparation-guide/guide.pdf vraćaju HTTP 200 bez prijave, cookie-ja i Authorization zaglavlja u lokalnom Vite dev i produkcijskom preview režimu; sadržaj odgovara public fajlovima. Stvarni reverse proxy još nije proveren. Zadržati isključivo demonstracione podatke; pre eventualnog uključivanja poverljivog sadržaja obavezno uvesti odgovarajuću serversku/proxy zaštitu i proveriti direktan pristup. PGI build nakon numeracije PASS. Originalno uputstvo ostaje untracked i SHA-256 neizmenjen. PDF je kandidat 1.0, potvrda službenih naziva i autentičnih odobrenih ilustracija i dalje predstoji.

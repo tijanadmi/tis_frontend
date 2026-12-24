@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build, createServer } from "vite";
 import { connectBrowser, launchBrowser } from "./browser.mjs";
@@ -50,6 +52,12 @@ async function runPage(t, navigation, production = false) {
         const url = new URL(request.url, "http://localhost");
         if (production && url.pathname.startsWith(base + "/")) {
           const file = url.pathname === base + "/mesecni/priprema" ? "index.html" : url.pathname.slice(base.length + 1);
+          // Vite write:false returns Rollup assets, not the public directory.
+          // Mirror Vite's public copy for these two explicitly allowed files.
+          if (file === "monthly-preparation-guide/index.html" || file === "monthly-preparation-guide/guide.pdf") {
+            const type = file.endsWith(".pdf") ? "application/pdf" : "text/html; charset=utf-8";
+            return response.writeHead(200, { "Content-Type": type }).end(readFileSync(join(root, "public", file)));
+          }
           const asset = bundle.output.find(item => item.fileName === file);
           if (!asset) return response.writeHead(404).end();
           const type = file.endsWith(".html") ? "text/html; charset=utf-8" :
@@ -291,6 +299,12 @@ async function runPage(t, navigation, production = false) {
     if (production) {
       await send("Page.navigate", { url: "http://127.0.0.1:" + port + base + "/mesecni/priprema" });
       await wait("Boolean(document.querySelector('[data-action=start]:enabled'))", "production review");
+      const guideResponse = await fetch(`http://127.0.0.1:${port}${base}/monthly-preparation-guide/index.html`);
+      assert.equal(guideResponse.status, 200);
+      assert.match(await guideResponse.text(), /Преузми PDF/);
+      const pdfResponse = await fetch(`http://127.0.0.1:${port}${base}/monthly-preparation-guide/guide.pdf`);
+      assert.equal(pdfResponse.status, 200);
+      assert.equal(Buffer.from(await pdfResponse.arrayBuffer()).subarray(0, 5).toString(), "%PDF-");
       await click('[aria-label="Одјави се"]');
       await wait("document.body.textContent.includes('Провери исход одјаве')", "unconfirmed production logout");
       assert.equal(await evaluate("document.querySelectorAll('dialog, [data-monthly-preparation], .tsqd-parent-container').length"), 0);
@@ -342,6 +356,17 @@ async function runPage(t, navigation, production = false) {
     const geometry = () => evaluate(`[...document.querySelectorAll(
       ${JSON.stringify(`${input}, ${save}, table, thead, tbody tr, textarea`)}
     )].map(el => el.getBoundingClientRect().toJSON())`);
+    const guide = await evaluate(`(() => {
+      const link = document.querySelector('a[href$="monthly-preparation-guide/index.html"]');
+      return { href: link.getAttribute("href"), target: link.target, rel: link.rel,
+        height: link.getBoundingClientRect().height };
+    })()`);
+    assert.equal(guide.href, base + "/monthly-preparation-guide/index.html");
+    assert.equal(guide.target, "_blank");
+    assert.match(guide.rel, /noopener/);
+    assert.equal(guide.height, 33);
+    assert.equal(await evaluate(`[...document.querySelectorAll('[data-preparation-toolbar] button[data-action]:not([hidden])')]
+      .every(button => button.getBoundingClientRect().height === 33)`), true);
     const initial = await geometry();
     await click(input);
     await send("Input.insertText", { text: point === 3 ? "00:24" : "10:60" });
@@ -360,6 +385,21 @@ async function runPage(t, navigation, production = false) {
     assert.deepEqual(await geometry(), initial);
     if (point === 1) {
       const expectedSaves = saves;
+      const pagesBeforeGuide = await client.send("Target.getTargets");
+      await click('a[href$="monthly-preparation-guide/index.html"]');
+      let guideTab;
+      for (let retry = 0; retry < 100 && !guideTab; retry++) {
+        const { targetInfos } = await client.send("Target.getTargets");
+        guideTab = targetInfos.find(info => info.url.endsWith("/monthly-preparation-guide/index.html") &&
+          !pagesBeforeGuide.targetInfos.some(previous => previous.targetId === info.targetId));
+        if (!guideTab) await delay(100);
+      }
+      assert.ok(guideTab, "guide did not open in a separate tab");
+      await client.send("Target.closeTarget", { targetId: guideTab.targetId });
+      await client.send("Target.activateTarget", { targetId });
+      await wait(`!document.querySelector(${JSON.stringify(save)}).disabled`, "draft unavailable after guide");
+      assert.equal(await evaluate(`document.querySelector(${JSON.stringify(input)}).value`), "01:30");
+      assert.equal(saves, expectedSaves);
       const snapshot = () => evaluate(`({
         boxes: [...document.querySelectorAll('[data-preparation-toolbar], table, [aria-label="Детаљи означеног догађаја"], [role="separator"]')]
           .map(el => ({ rect: el.getBoundingClientRect().toJSON(), x: el.scrollLeft, y: el.scrollTop })),
@@ -398,7 +438,7 @@ async function runPage(t, navigation, production = false) {
     await click(save);
     await wait('document.querySelector(\'[data-action="discard"]\').hidden', "save did not clear local edits");
     assert.equal(saves, before + 1);
-    if (point === 1 && code === 3) {
+    if (point === 1) {
       await wait(`Boolean(document.querySelector(${JSON.stringify(input)}))`, "editor unavailable after refresh");
       // The second edit starts with the previous confirmation on screen.
       const previousButton = await evaluate(`document.querySelector(${JSON.stringify(save)}).getBoundingClientRect().toJSON()`);
@@ -414,6 +454,13 @@ async function runPage(t, navigation, production = false) {
       const keep = 'dialog[open] button:nth-last-child(2)';
       await wait(`document.querySelector(${JSON.stringify(keep)})?.disabled === false`, "conflict actions not available");
       assert.equal(saves, before + 2);
+      assert.equal(await evaluate(`(() => {
+        const dialog = document.querySelector('dialog[open]');
+        const footer = dialog.lastElementChild;
+        const bounds = dialog.getBoundingClientRect();
+        return footer.getBoundingClientRect().bottom <= bounds.bottom &&
+          [...footer.querySelectorAll("button")].every(button => button.getBoundingClientRect().height >= 40);
+      })()`), true);
       await click(keep);
       await wait(`!document.querySelector(${JSON.stringify(save)}).disabled`, "resolved draft was not ready");
       assert.equal(saves, before + 2);

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
 import Button from "@tis/ui/Button";
 import { reportDate } from "./preparationDisplay";
+import { HistoryContext } from "./MonthlyPreparationHistory";
 import { findPreparationDraftTarget, preparationLeaveChoices } from "./preparationDraft";
 
 const Window = styled.dialog`
@@ -23,6 +24,7 @@ const Window = styled.dialog`
   border-radius: var(--border-radius-lg);
   box-shadow: var(--shadow-lg);
 
+  &[data-conflict-window][open] { width: min(78rem, 94vw); max-height: 88dvh; display: flex; flex-direction: column; overflow: hidden; }
   &::backdrop { background: var(--backdrop-color); }
   h3 { margin-block-end: 1rem; font-size: 2rem; line-height: 1.3; }
   p { margin-block: .65rem; line-height: 1.5; }
@@ -55,10 +57,22 @@ const Actions = styled.div`
   button[data-tone="discard"]:enabled:hover { background: #ffedd5; }
   .dark-mode & button[data-tone="discard"] { color: #fed7aa; background: #431407; border-color: #fb923c; }
   .dark-mode & button[data-tone="discard"]:enabled:hover { background: #652507; }
+  button[data-tone="read"] { color: white; background: #1d4ed8; border-color: #1d4ed8; }
+  button[data-tone="read"]:enabled:hover { background: #1e40af; }
   button[data-tone="save"] { color: #fff; background: #166534; border-color: #15803d; }
   button[data-tone="save"]:enabled:hover { background: #14532d; }
+  button[data-tone="save"]:disabled { background: var(--color-grey-100); color: var(--color-grey-600); border-color: var(--color-grey-300); }
   button:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
   button:disabled { opacity: .55; cursor: not-allowed; }
+`;
+
+const Content = styled.div`
+  min-height: 0; overflow: auto; flex: 1 1 auto;
+  dl { font-size: 1.2rem; }
+  dt { padding: .4rem .6rem; }
+  dd { padding: .6rem; background: var(--color-grey-100); border: 1px solid var(--color-grey-300); border-radius: 4px; }
+  article > dl > dd:nth-of-type(2) { border-color: #b91c1c; }
+  article > dl > dd:nth-of-type(3) { border-color: #15803d; }
 `;
 
 function Dialog({ title, onDismiss, children, conflict = false }) {
@@ -71,7 +85,7 @@ function Dialog({ title, onDismiss, children, conflict = false }) {
   }, []);
 
   return (
-    <Window ref={ref} aria-labelledby={titleId} onCancel={(event) => {
+    <Window ref={ref} data-conflict-window={conflict ? "" : undefined} aria-labelledby={titleId} onCancel={(event) => {
       event.preventDefault();
       onDismiss();
     }}>
@@ -105,12 +119,12 @@ function describeValue(value, field, eventTypes) {
   return value;
 }
 
-function Comparison({ entry, current, eventTypes }) {
+function Comparison({ entry, current, eventTypes, commission }) {
   return (
     <article>
       <strong>{fieldNames[entry.field]}</strong>
-      <p>Догађај {entry.key.id1} · {reportDate(entry.key.datizv)} {entry.key.datizv.slice(11, 19)}
-        {entry.itemId !== null && <> · Ставка {entry.itemId}</>}</p>
+      {current?.event ? <HistoryContext event={current.event} item={current.event.stavke?.find(item => item.id_pi_dd === entry.itemId) ?? current.event.stavke?.[0]} commission={commission} />
+        : <p>Датум извештаја: {reportDate(entry.key.datizv)} · Т{entry.key.id_s_tipd}</p>}
       <dl>
         <dt>Првобитна вредност</dt><dd>{describeValue(entry.original, entry.field, eventTypes)}</dd>
         <dt>Тренутна вредност у бази</dt><dd>{current
@@ -134,34 +148,36 @@ export default function MonthlyPreparationConflictDialog({
 
   return (
     <Dialog conflict title={unknown ? "Исход чувања није потврђен" : "Подаци су у међувремену измењени"} onDismiss={onDismiss}>
-      {unknown && <>
-        <p>Поновно слање истог захтева је блокирано. Поклапање вредности не потврђује исход чувања.</p>
-        {resolution.operationId && <p>ID операције: {resolution.operationId}</p>}
-        {events && requiresChangedBatch &&
-          <p>Вредности су исте као првобитне. Исти захтев не може поново да се припреми.</p>}
-      </>}
-      {!unknown && <p>Задржана измена се припрема на основу вредности из базе. За упис поново изаберите „САЧУВАЈ ИЗМЕНЕ“.</p>}
-      {!unknown && entries.length === 0 && <p>Конфликтно поље није могло да се идентификује.</p>}
-      {loading && <p role="status">Учитавање тренутних података…</p>}
-      {readError && <p role="alert">Тренутни подаци нису могли да се потврде.</p>}
-      {entries.map((entry, index) => (
-        <Comparison key={JSON.stringify([entry.key, entry.itemId, entry.field])}
-          entry={entry} current={targets[index]} eventTypes={eventTypes} />
-      ))}
-      <p id={readHelp}>Поново учитава тренутне податке из базе без одбацивања локалних измена.</p>
-      {unknown && <p id={continueHelp}>Омогућава наставак рада на основу тренутних података из базе, без поновног слања претходног захтева за чување.</p>}
-      <Actions>
-        <Button type="button" size="small" disabled={loading} onClick={onRead} aria-describedby={readHelp}>ОСВЕЖИ ПОДАТКЕ ИЗ БАЗЕ</Button>
+      <Content>
+        {unknown && <>
+          <p>Поновно слање истог захтева је блокирано. Поклапање вредности не потврђује исход чувања.</p>
+          {resolution.operationId && <p>ID операције: {resolution.operationId}</p>}
+          {events && requiresChangedBatch &&
+            <p>Вредности су исте као првобитне. Исти захтев не може поново да се припреми.</p>}
+        </>}
+        {!unknown && <p>Задржана измена се припрема на основу вредности из базе. За упис поново изаберите „САЧУВАЈ ИЗМЕНЕ“.</p>}
+        {!unknown && entries.length === 0 && <p>Конфликтно поље није могло да се идентификује.</p>}
+        {loading && <p role="status">Учитавање тренутних података…</p>}
+        {readError && <p role="alert">Тренутни подаци нису могли да се потврде.</p>}
+        {entries.map((entry, index) => (
+          <Comparison key={JSON.stringify([entry.key, entry.itemId, entry.field])}
+            entry={entry} current={targets[index]} eventTypes={eventTypes} commission={resolution.draft.commission} />
+        ))}
+        <p id={readHelp}>Поново учитава тренутне податке из базе без одбацивања локалних измена.</p>
+        {unknown && <p id={continueHelp}>Омогућава наставак рада на основу тренутних података из базе, без поновног слања претходног захтева за чување.</p>}
+      </Content>
+      <Actions style={{ flexShrink: 0 }}>
+        <Button data-tone="read" type="button" size="small" disabled={loading} onClick={onRead} aria-describedby={readHelp}>ОСВЕЖИ ПОДАТКЕ ИЗ БАЗЕ</Button>
         <Button type="button" size="small" variation="secondary"
-          disabled={loading || (unknown ? !canResolve : entries.length === 0)} onClick={onDrop}>
+          data-tone="discard" disabled={loading || (unknown ? !canResolve : entries.length === 0)} onClick={onDrop}>
           {unknown ? "Одбаци нацрт и прихвати тренутне податке" : (events && !targets[0] ? "ОДБАЦИ НЕДОСТУПНУ ИЗМЕНУ" : "ПРИХВАТИ ВРЕДНОСТ ИЗ БАЗЕ")}
         </Button>
         <Button type="button" size="small" variation="secondary"
-          disabled={loading || !canResolve || !entries.length || targets.some((target) => !target) || requiresChangedBatch}
+          data-tone="save" disabled={loading || !canResolve || !entries.length || targets.some((target) => !target) || requiresChangedBatch}
           onClick={onRebase} aria-describedby={unknown ? continueHelp : undefined}>
           {unknown ? "НАСТАВИ СА ИЗМЕНАМА" : "ЗАДРЖИ МОЈУ ИЗМЕНУ"}
         </Button>
-        <Button type="button" size="small" variation="secondary" onClick={onDismiss}>Затвори</Button>
+        <Button type="button" size="small" variation="secondary" data-tone="neutral" onClick={onDismiss}>Затвори</Button>
       </Actions>
     </Dialog>
   );
