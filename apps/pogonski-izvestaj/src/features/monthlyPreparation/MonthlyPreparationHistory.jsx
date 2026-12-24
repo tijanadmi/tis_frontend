@@ -121,12 +121,13 @@ function HistoryContext({ event, item, commission }) {
     fields.push(["Диспечерски центри", event.mrc]);
   } else if (original) {
     fields.push(
-      ["Објекат", [original.ob_sif, original.nazob].filter(Boolean).join(" — ")],
-      ["Почетак", eventTime(original.vrepoc, tipd === 3)],
-      ["Крај", eventTime(original.vrezav, tipd === 3)],
-      ["Врста догађаја", eventType], ["Трајање", duration],
-      ["ТРАФО/ДВ СТРАНА", original.polje_trafo],
-      tipd === 2
+       ["Објекат", [original.ob_sif, original.nazob].filter(Boolean).join(" — ")],
+       ["ТРАФО/ДВ СТРАНА", original.polje_trafo],
+       ["Почетак", eventTime(original.vrepoc, tipd === 3)],
+       ["Крај", eventTime(original.vrezav, tipd === 3)],
+       ["Трајање", duration],
+       ["Врста догађаја", eventType],
+       tipd === 2
         ? ["Разлог", [original.grraz, original.razlog].filter(Boolean).join(" / ")]
         : ["Узрок", [original.gruzr1, original.uzrok1].filter(Boolean).join(" / ")],
     );
