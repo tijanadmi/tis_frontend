@@ -1,9 +1,11 @@
-﻿import { useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import { monthlyReportCommission } from "../../services/monthlyReportCommission";
 import { getT4ForMonthForPagination } from "../../services/apiMM";
 
 export function useT4ForMonth() {
   const [searchParams] = useSearchParams();
+  const commission = monthlyReportCommission(searchParams.get("komisija"));
 
   let month = Number(searchParams.get("month")) || 0;
   let year = Number(searchParams.get("year")) || 0;
@@ -30,8 +32,8 @@ export function useT4ForMonth() {
     isLoading,
     data: { data: dogadjaji4, count } = { data: [], count: 0 },
   } = useQuery({
-    queryFn: () => getT4ForMonthForPagination(month, year, page),
-    queryKey: ["dogadjaji4", month, year, page],
+    queryFn: () => getT4ForMonthForPagination(month, year, page, commission),
+    queryKey: ["monthlyReport", "useT4ForMonth", commission, month, year, page],
   });
 
   return { isLoading, dogadjaji4, year, month, count };

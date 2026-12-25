@@ -223,6 +223,10 @@ async function runPage(t, navigation, production = false) {
           return json({ idOperacije: "12345678-1234-1234-1234-123456789abc",
             izmenjenoDogadjaja: 0, izmenjenoStavki: 1, izmenjenoPolja: 1 });
         }
+        if (["/mesecni", "/mesecnip", "/mesecnit4", "/mesecnit4p"].includes(path)) {
+          (control.reportRequests ??= []).push({ path, komisija: url.searchParams.get("komisija") });
+          return json({ total: 1, dogadjaji: [] });
+        }
         if (path === "/mesecni/priprema") return json({
           period, tipd, aktivnaKomisija: commission, totalGroups: 1, totalRows: 1,
           dogadjaji: [{

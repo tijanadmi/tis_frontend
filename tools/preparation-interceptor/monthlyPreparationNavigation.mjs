@@ -995,6 +995,21 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
     await discard();
     await at("/dnevni");
   });
+  await scenario("Monthly report commission selection propagates to lists and details", async () => {
+    await open("/");
+    await ready('select[aria-label="Комисија"]');
+    control.reportRequests = [];
+    await evaluate(`(() => {
+      const field = document.querySelector('select[aria-label="Комисија"]');
+      field.value = "4";
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await check(() => control.reportRequests.filter(r => r.komisija === "4").length >= 4);
+    await ready('a[href*="/mesecni/t1"][href*="komisija=4"]');
+    await press('a[href*="/mesecni/t1"][href*="komisija=4"]');
+    await at("/mesecni/t1");
+    await check(() => control.reportRequests.filter(r => r.komisija === "4").length >= 5);
+  });
   await scenario("91.8.C history tabs, paging, complete values and read-only access", async () => {
     await open();
     reset();

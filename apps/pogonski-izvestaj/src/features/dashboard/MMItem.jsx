@@ -1,5 +1,6 @@
 import styled from "styled-components";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { monthlyReportCommission } from "../../services/monthlyReportCommission";
 import PropTypes from "prop-types";
 
 import Tag from "@tis/ui/Tag";
@@ -48,6 +49,8 @@ const StyledTodayItem = styled.li`
 `;
 
 function MMItem({ naziv, tacka, year, month }) {
+  const [searchParams] = useSearchParams();
+  const commission = monthlyReportCommission(searchParams.get("komisija"));
   const TIPD_MAP = {
     t1: "1",
     t2: "2",
@@ -62,7 +65,7 @@ function MMItem({ naziv, tacka, year, month }) {
       startDate: firstDay,
       endDate: lastDay,
       tipd: TIPD_MAP[naziv] ?? "%", // ili kako već mapiraš
-      komisija: "0",
+      komisija: commission,
     });
   };
 
@@ -80,7 +83,7 @@ function MMItem({ naziv, tacka, year, month }) {
         size="small"
         variation="primary"
         as={Link}
-        to={`/mesecni/${naziv}?month=${month}&year=${year}`}
+        to={`/mesecni/${naziv}?month=${month}&year=${year}&komisija=${commission}`}
       >
         Детаљи
       </Button>

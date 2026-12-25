@@ -1,9 +1,11 @@
-﻿import { useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import { monthlyReportCommission } from "../../services/monthlyReportCommission";
 import { getT4ForMonthFilter } from "../../services/apiMM";
 
 export function useListMonthT4() {
   const [searchParams] = useSearchParams();
+  const commission = monthlyReportCommission(searchParams.get("komisija"));
 
   let month = Number(searchParams.get("month")) || 0;
   let year = Number(searchParams.get("year")) || 0;
@@ -28,8 +30,8 @@ export function useListMonthT4() {
     data: { data: dogadjaji, count } = { data: [], count: 0 }, // Podrazumevane vrednosti
     error,
   } = useQuery({
-    queryKey: ["dogadjaji", month, year],
-    queryFn: () => getT4ForMonthFilter(month, year),
+    queryKey: ["monthlyReport", "useListMonthT4", commission, month, year],
+    queryFn: () => getT4ForMonthFilter(month, year, commission),
   });
 
   // console.log("reservations", reservations)

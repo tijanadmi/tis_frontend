@@ -1,10 +1,12 @@
-﻿import { useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 // import { subDays } from "date-fns";
 import { useSearchParams } from "react-router-dom";
+import { monthlyReportCommission } from "../../services/monthlyReportCommission";
 import { getT1ForMonth } from "../../services/apiMM";
 
 export function useT1ForMonth() {
   const [searchParams] = useSearchParams();
+  const commission = monthlyReportCommission(searchParams.get("komisija"));
 
   let month = Number(searchParams.get("month")) || 0;
   let year = Number(searchParams.get("year")) || 0;
@@ -27,8 +29,8 @@ export function useT1ForMonth() {
     isLoading,
     data: { data: dogadjaji, count } = { data: [], count: 0 },
   } = useQuery({
-    queryFn: () => getT1ForMonth(month, year),
-    queryKey: ["dogadjaji", month, year],
+    queryFn: () => getT1ForMonth(month, year, commission),
+    queryKey: ["monthlyReport", "useT1ForMonth", commission, month, year],
   });
 
   //   console.log("reservations", reservations);
