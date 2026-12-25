@@ -1,6 +1,6 @@
 # PGI mesečna priprema — predaja projekta
 
-Stanje 24.12.2026. — završne korekcije A i priprema produkcije B, lokalni pregled.
+Stanje 25.12.2026. — završne korekcije A i priprema produkcije B, lokalni pregled.
 
 ## Polazište za nastavak
 
@@ -39,7 +39,7 @@ Zadržani Oracle testni fixture je **jul 2099, RUN_ID `20261221122515`**. Stavka
 
 ## Dokumentacija
 
-- [Korisničko uputstvo 1.0 — kandidat za odobrenje](MONTHLY_PREPARATION_USER_GUIDE_DRAFT.md) sadrži šest lokalnih ilustracija sa demonstracionim podacima. Pre konačnog odobrenja praktično proveriti korake i nazive komandi, potvrditi službene nazive svih osam komisija i oznaku sedme, dopuniti označena mesta autentičnim snimcima i proveriti štampu i PDF. Izvorni lokalni nacrt ostaje sačuvan van commita.
+- [Korisničko uputstvo 1.0 — odobreno za upotrebu](MONTHLY_PREPARATION_USER_GUIDE_DRAFT.md) sadrži šest lokalnih ilustracija sa demonstracionim podacima. Pre konačnog odobrenja praktično proveriti korake i nazive komandi, potvrditi službene nazive svih osam komisija i oznaku sedme, dopuniti označena mesta autentičnim snimcima i proveriti štampu i PDF. Izvorni lokalni nacrt ostaje sačuvan van commita.
 - [Vodič, matrica i praktična regresija](MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md)
 - [Plan editovanja i pretprodukcijske odluke](MONTHLY_PREPARATION_EDITING_PLAN.md)
 - [Frontend kontekst i pokretanje aplikacija](FRONTEND_CONTEXT.md)
@@ -79,3 +79,24 @@ Git diff --check PASS uz LF/CRLF upozorenja. Go izvor nije menjan, pa Go regresi
 ### Završna kontrola pred commit 24.12.2026.
 
 Ghostscript render svih 15 A4 stranica PDF-a vizuelno pregledan, prelom, ćirilica, matrice i ilustracije čitljivi. Dopunjena numeracija 1/15–15/15 i ponovo pregledane sve stranice. Šest slika u HTML-u identično je odobrenim demonstracionim PNG izvorima. U tekstu i ilustracijama nisu pronađeni neodobreni lični/poslovni podaci, kredencijali ili tokeni. Javne statičke putanje /pogonski-izvestaj/monthly-preparation-guide/index.html i /pogonski-izvestaj/monthly-preparation-guide/guide.pdf vraćaju HTTP 200 bez prijave, cookie-ja i Authorization zaglavlja u lokalnom Vite dev i produkcijskom preview režimu; sadržaj odgovara public fajlovima. Stvarni reverse proxy još nije proveren. Zadržati isključivo demonstracione podatke; pre eventualnog uključivanja poverljivog sadržaja obavezno uvesti odgovarajuću serversku/proxy zaštitu i proveriti direktan pristup. PGI build nakon numeracije PASS. Originalno uputstvo ostaje untracked i SHA-256 neizmenjen. PDF je kandidat 1.0, potvrda službenih naziva i autentičnih odobrenih ilustracija i dalje predstoji.
+
+## Poslovna verifikacija 25.12.2026.
+
+Na poslovnom računaru, frontend f1d87bf i backend 6088a9f, EMSDB19CTEST: Go test/build/vet PASS, Node 80/80 PASS, Chromium/interceptor 61/61 PASS, svih pet produkcijskih buildova i Git diff provere PASS. Usaglašene dimenzije, boje i ikone komandi, dijalozi u obe teme i stalno vidljive akcije odobreni su. Prvi klik nakon povratka fokusa, otvaranje uputstva u novoj kartici, PDF/print preview i očuvanje lokalne izmene TEST_UI_GUIDE, selekcije i lock-a po povratku PASS.
+
+Julski fixture 2099-07, RUN_ID 20261221122515: PI_DD_HIST 19, PI_DDD_HIST 9, ukupno lock slogova 0, aktivno 0. Dodatna istorija nastala je tokom demonstracije korisniku. Fixture ostaje sačuvan. Ne pokretati mutirajuće testove nad postojećim izmenjenim fixture-om niti cleanup bez odobrenja.
+
+91.7 je praktično verifikovana i korisnički odobrena. 91.8 ostaje otvorena do završne korisničke potvrde prikaza naziva vrste događaja. R01–R07, PRE-01–PRE-03 i produkcijski proxy ostaju evidentirani. Uputstvo 1.0 odobreno za upotrebu; S_KOM oznake UP, ZAM, VN, DV, TSU, TK, ..., AUT potvrđene, bez izmišljanja punih naziva. Zadržati demonstracione ilustracije i anonimnu dostupnost statičkog uputstva; pre poverljivog sadržaja uvesti zaštitu.
+
+Nove korekcije: istorija vrste događaja vraća opcioni naziv uz originalni decimalni ID za obe vrednosti, bez STATUS filtera; nepoznat/višeznačan ID ostaje vidljiv, null/razmak ne menjaju semantiku. Oracle potvrda jedinstvenosti ID/ID_S_TIPD i privilegije predstoji. Novi fixture DATIZV u ponoć; postojeći julski manifest zadržava pun originalni ključ. SQL i Go helper su usaglašeni za konkretni zadržani run ID. Nema Oracle mutacija.
+
+Mesečni izveštaj po komisijama ostaje na zasebnoj razvojnoj grani feature/pgi-monthly-report-commission. Ekranske korekcije, zbirni proračuni i Oracle potvrda predstoje.
+
+### Lokalne provere 25.12.2026.
+
+- Istorijski kombinovani lokalni ciklus pre razdvajanja: Node 81/81 i Chromium/interceptor 62/62 PASS. Nezavisna main regresija se evidentira odvojeno.
+- Produkcijski build svih pet aplikacija PASS nakon uputstva i istorije; završni PGI build nakon komisijske selekcije PASS. Poznata upozorenja o veličini paketa ostaju neblokirajuća.
+- Uputstvo 1.0 renderovano i svih 15 stranica pregledano, numeracija i ćirilica PASS. Šest demonstracionih ilustracija identično izvorima. Dev i production preview direktni URL-ovi HTML/PDF PASS; public i build kopije identične.
+- Go kompletna regresija sa TIS_ORACLE_TEST=0: cmd/api, repository/oraclerepo, internal/testsupport/preparationsave, models i token PASS, util BLOCKED (Windows Application Control); go build i vet PASS. Dodatni ciljani repository test PASS, sintetički test PDF renderovanja BLOCKED (Windows Application Control), vet PASS. Nije menjana sigurnosna politika. Ponoviti kompletan Go test i PDF test na poslovnom računaru.
+- Git diff --check oba repozitorijuma PASS uz poznata LF/CRLF upozorenja. Originalno uputstvo untracked, SHA-256 4F3F461C5450B67C09620B982C66242037C13685B344E5CA1A025CC22A6DDAC8.
+- Oracle operacije, mutirajući testovi, fixture cleanup, commit i push nisu izvršeni. Ekranska korekcija vrste/trajanja i zbirni proračuni ostaju otvoreni do dostavljanja stvarnih Oracle definicija; ne puštati delimičan mesečni izveštaj u produkciju.

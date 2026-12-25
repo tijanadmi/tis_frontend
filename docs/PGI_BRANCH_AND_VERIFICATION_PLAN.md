@@ -1,0 +1,127 @@
+# PGI — plan izdvajanja, PDF zaštite i verifikacije
+
+Stanje 25.12.2026. Plan za odobrenje. Nema Git mutacija ni Oracle izvršavanja.
+
+## 1. Raspodela commitova
+
+Frontend (prefiks A = apps/pogonski-izvestaj/src, P = apps/pogonski-izvestaj/public).
+
+| Commit / grana | Fajlovi |
+|---|---|
+| F1 main — docs(pgi): approve monthly preparation user guide | P/monthly-preparation-guide/guide.pdf, P/monthly-preparation-guide/index.html, docs/MONTHLY_PREPARATION_USER_GUIDE_DRAFT.md, tools/monthly-preparation-guide/generate.mjs |
+| F2 main — fix(pgi): display history event type names | A/features/monthlyPreparation/MonthlyPreparationHistory.jsx; tools/preparation-interceptor/monthlyPreparationNavigation.mjs (samo postojeći scenario 91.8.C: učitaj pune vrednosti i proveri naziv/fallback); tools/preparation-interceptor/monthlyPreparationUI.browser.test.mjs (samo dva history mock hunk-a) |
+| F3 main — docs(pgi): record business verification | docs/MONTHLY_PREPARATION_EDITING_PLAN.md, docs/MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md, docs/MONTHLY_PREPARATION_HISTORY_PLAN.md, docs/PROJECT_HANDOVER.md (samo potvrđene provere, istorija, fixture, vodič, otvoreni rizici i plan; komisijske implementacione detalje izdvojiti), ovaj plan |
+| F4 feature/pgi-monthly-report-commission — feat(pgi): develop commission report selection | A/features/dashboard/DashboardOperation.jsx, MMItem.jsx, useT1ForMonth.js, useT2ForMonth.js, useT3ForMonth.js, useT4ForMonth.js (svih šest u dashboard); A/features/monthT1/useListMonthT1.js, useListMonthT1_1.js; A/features/monthT2/useListMonthT2.js, useListMonthT21.js; A/features/monthT3/useListMonthT3.js, useListMonthT31.js; A/features/monthT4/useListMonthT4.js, useListMonthT41.js (svaki par u navedenom direktorijumu); A/services/apiMM.js, monthlyReportCommission.js, monthlyReportCommission.test.js; tools/preparation-interceptor/monthlyPreparationNavigation.mjs (novi scenario Monthly report commission selection), tools/preparation-interceptor/monthlyPreparationUI.browser.test.mjs (reportRequests mock), komisijski delovi dokumentacije iz F3 |
+| F5 main — docs(pgi): plan preparation summary | docs/MONTHLY_PREPARATION_SUMMARY_PLAN.md (samo plan; može ostati odvojen ako nije odobren za main) |
+| Isključeno | docs/MONTHLY_PREPARATION_USER_GUIDE.md (untracked, SHA-256 4F3F461C5450B67C09620B982C66242037C13685B344E5CA1A025CC22A6DDAC8) |
+
+Backend.
+
+| Commit / grana | Fajlovi |
+|---|---|
+| B1 main — fix(pgi): resolve history event type labels | models/preparation_history.go, repository/oraclerepo/piMMPreparationHistory.go, repository/oraclerepo/piMMPreparationHistory_test.go |
+| B2 main — fix(test): preserve retained preparation fixture keys | docs/oracle/monthly-preparation-save/README.md, docs/oracle/monthly-preparation-save/fixture.sql, internal/testsupport/preparationsave/fixture.go, internal/testsupport/preparationsave/fixture_test.go |
+| B3 main — docs(pgi): record business verification | docs/MONTHLY_REPORT_PROGRESS.md (potvrđeni rezultati, istorija, fixture, rizici; izdvojiti komisijski pasus i jasno označiti kombinovane lokalne rezultate) |
+| B4 main — docs(oracle): prepare read-only production inventory | docs/oracle/monthly-preparation-production/README.md, inventory.sql, readonly-test-pgi.sql, readonly-test-ted.sql, readonly-prod-pgi.sql, readonly-prod-ted.sql; komisijske napomene kao otvorene potrebe za metapodacima |
+| B5 feature/pgi-monthly-report-commission — feat(pgi): develop commission report filtering | cmd/api/piMi_handlers.go, models/models.go, models/report_models.go, pdf/PiMMReport.go, repository/oraclerepo/failure.go, repository/oraclerepo/piMMreport.go, repository/oraclerepo/t4mm.go, pdf/monthlyReportCommission_test.go, repository/oraclerepo/monthlyReportCommission_test.go, komisijski deo docs/MONTHLY_REPORT_PROGRESS.md |
+
+F3/B3 istorijska evidencija kombinovanog testiranja ostaje sa jasnom oznakom da nije nezavisna regresija main-a. F2 i B1 se prenose zajedno. PDF autentifikacija je posebna buduća grana fix/pgi-pdf-authorization iz stabilnog main-a, bez parcijalnog komisijskog izveštaja. Nema novih funkcionalnih PDF izmena u sadašnjem diff-u izvan B5.
+
+## 2. Bezbedno razdvajanje nakon odobrenja
+
+1. U oba repozitorijuma proveriti git status -sb, git rev-parse HEAD origin/main, git diff --name-only, git ls-files --others --exclude-standard, git diff --cached --name-only. Početni HEAD mora biti f1d87bf (frontend) i 6088a9f (backend) ili usaglašena novija verzija. Staged mora biti prazan. Proveriti SHA originalnog uputstva.
+2. Napraviti lokalni snapshot na wip/pgi-20261225 u oba repozitorijuma (git switch -c wip/pgi-20261225). Eksplicitno git add -- <tačne putanje iz tabele>; bez originalnog uputstva, .env, app.env, go.mod/go.sum, logova, dumpova, ključeva ili lokalnih konfiguracija. Pregledati git diff --cached --name-status, --stat, kompletan diff i --check, uključujući binarne dokumente i demonstracione ilustracije. Tek nakon potvrde napraviti lokalni snapshot commit. Snapshot se ne šalje na remote. Ako ima novog nepoznatog fajla, ostaviti van staging-a.
+3. Git switch main (snapshot čuva sve odobrene izmene). Za svaki čisti skup preuzeti git restore --source=wip/pgi-20261225 -- <eksplicitne putanje>. Za mešovite fajlove primeniti pojedinačne hunks (git restore -p --source=wip/pgi-20261225 -- <putanja>) ili urediti ciljanu kopiju uz poređenje snapshot-a. Mešoviti dokumenti moraju biti logički usklađeni sa stvarnim sadržajem main-a. Svaki commit pregledati pre izvršavanja. Originalno untracked uputstvo ostaje u radnom stablu, proveriti hash ponovo.
+4. Iz novog main-a napraviti feature/pgi-monthly-report-commission u oba repozitorijuma. Iz snapshot-a preneti samo F4/B5 putanje i komisijske hunks. Pregledati git diff main...HEAD i porediti sa snapshot-om, posebno oba browser test fajla i dokumentaciju. Zadržati WIP granu dok oba izdvajanja nisu potvrđena. Ne objavljivati nezavršeni izveštaj na main. Nema force, reset --hard, git clean, stash -u ili masovnog staging-a.
+5. Vratiti se na main i izvršiti nezavisnu regresiju oba repozitorijuma. Proveriti da nema komisijske kontrole, parametara, query ključeva i PDF korekcija iz feature grane. Postojeće rute i podrazumevani izveštaji moraju raditi. WIP i feature ostaju sačuvani do posebnog odobrenja publikovanja.
+
+## 3. PDF autentifikacija — posebna korekcija
+
+server.go registruje /reports/pi-mm/pdf izvan authRoutes. preparationAccessLogger i preparationRecovery su globalni, CORS dozvoljava credentials i odobrene origin vrednosti. Nijedan od njih ne verifikuje JWT. middleware.go koristi util.GetAccessToken koji čita isključivo access_token cookie i verifikuje Access tip. user_handlers.go izdaje HttpOnly, SameSite=Lax, Path=/ cookie, sa konfigurabilnim Domain i Secure. CORS ne štiti direktnu navigaciju. Handler pi_mm_report_pdf.go trenutno vezuje query, poziva repository i generator i vraća sirove errorResponse greške. PGI apiReports.js koristi window.open. DDN ima kopiju openPiMmPdfReport, ali pronađeni pozivalac DayCard koristi openSmenaPdfReport; MonthT1Table ima import, MMItem stvarni poziv. Ostale PDF rute zadržati.
+
+Predlog backend: premestiti samo PGI PDF rutu u autentifikovanu grupu, primeniti no-store pre autentifikacije (uključujući greške), proveriti aktivnog centralnog korisnika i usaglašeno pravo čitanja PGI izveštaja. Postojeće mesečne list rute imaju JWT, bez prepare resolver-a. Potrebna odluka da li PDF zahteva PGI rolu i/ili poslovni PGI_KOR profil i kako se usklađuje sa pravima pregleda postojećih listi. Ne koristiti TEH/TIP_IZV_M kriterijume pripreme kao podrazumevano pravilo za štampanje. Strogo validirati postojeći period, tipd i komisija (postojeći ugovor), kontrolisane 400/401/403/503/500 poruke bez sirovih Oracle grešaka. Ne menjati DDN, Šeme, globalni auth ili CORS. Fajlovi cmd/api/server.go, cmd/api/pi_mm_report_pdf.go, novi ciljani test; po potrebi postojeći authorization helper bez promene drugih ruta.
+
+Predlog frontend: samo PGI services/apiReports.js i pozivaoci po potrebi. Otvoriti praznu karticu sinhrono pri korisničkom kliku, prikazati čekanje, zatim apiFetch GET sa credentials i postojećim koordinisanim refresh-om posle 401 (jedno ponavljanje bezbednog GET-a). Proveriti status i application/pdf, pročitati Blob, sprečiti prikaz zakasnelog rezultata nakon odjave/promene identiteta, odvojiti opener, osloboditi object URL kada više nije potreban; obraditi blokirani popup i prekinuto učitavanje. Bez JWT u URL-u, bez izmena zajedničkog apiFetch. Direktni URL sa važećim cookie-jem i pravom dobija PDF; bez cookie-ja, sa nevažećim ili isteklim tokenom 401, bez automatske obnove na direktnoj navigaciji. Aktivan korisnik bez ugovorenog prava 403.
+
+Testovi: bez cookie-ja / nevažeći / refresh token umesto access / istekao access / validan access i pravo / aktivan bez prava / deaktiviran korisnik, neuspešna validacija i nula repository poziva, nedostupna baza, no-store na uspehu i greškama, PDF magic i headeri, CORS preflight, regresija drugih PDF ruta. Browser: normalan klik i nova kartica, jedan refresh i ponovljeni GET, neuspešan refresh, logout/switch tokom čekanja, blokiran popup, kontrolisane greške, svetla/tamna tema. Direktno otvaranje testirati i u privatnom prozoru. Proxy: proveriti HTTPS, Domain/Secure/SameSite, no-store bez CDN/proxy cache-a, 401/403 i logovanje bez poverljivog sadržaja. Statičko demonstraciono HTML/PDF uputstvo je zasebna javna putanja (lokalno 200 bez prijave); nema poverljivih podataka.
+
+## 4. Poslovna verifikacija
+
+Preuzimanje tek posle odobrenih push operacija. U svakom repozitorijumu prvo status i git diff; ako postoje lokalne izmene, ne prepisivati ih. Git fetch origin, git log --oneline HEAD..origin/main, git merge --ff-only origin/main samo kada nema konflikta, proveriti SHA. Ako lokalne izmene smetaju, koristiti odvojeni worktree ili eksplicitno sačuvane lokalne patch-eve, uz odvojene odobrene konfiguracije. Ne koristiti nasilne Git operacije.
+
+```powershell
+Set-Location D:\go_workspace\ddn_rdc
+git status -sb
+git fetch origin
+git log --oneline HEAD..origin/main
+# posle provere lokalnih izmena:
+git merge --ff-only origin/main
+if ($LASTEXITCODE -ne 0) { throw 'Backend update failed' }
+git rev-parse HEAD origin/main
+Get-ChildItem Env:TIS_ORACLE_TEST* | ForEach-Object { Set-Item -Path "Env:$($_.Name)" -Value '0' }
+$env:TIS_ORACLE_TEST = '0'
+go test ./util ./pdf -count=1
+if ($LASTEXITCODE -ne 0) { throw 'Targeted regression failed' }
+go test ./... -count=1
+if ($LASTEXITCODE -ne 0) { throw 'Go regression failed' }
+go build ./...
+if ($LASTEXITCODE -ne 0) { throw 'Go build failed' }
+go vet ./...
+if ($LASTEXITCODE -ne 0) { throw 'Go vet failed' }
+git diff --check
+if ($LASTEXITCODE -ne 0) { throw 'Backend diff check failed' }
+
+Set-Location D:\react_workspace\tis_frontend
+git status -sb
+git fetch origin
+git log --oneline HEAD..origin/main
+# posle provere lokalnih izmena:
+git merge --ff-only origin/main
+if ($LASTEXITCODE -ne 0) { throw 'Frontend update failed' }
+git rev-parse HEAD origin/main
+$nodeTests = @(rg --files -g '*.test.js' -g '!node_modules' -g '!**/dist/**')
+node --test @nodeTests
+if ($LASTEXITCODE -ne 0) { throw 'Node regression failed' }
+$env:PGI_TEST_BROWSER = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+if (!(Test-Path -LiteralPath $env:PGI_TEST_BROWSER)) { throw 'Set installed Chromium path' }
+Remove-Item Env:PGI_SCENARIO -ErrorAction SilentlyContinue
+$browserTests = @(Get-ChildItem tools/preparation-interceptor/*.test.mjs | ForEach-Object FullName)
+node --test @browserTests
+if ($LASTEXITCODE -ne 0) { throw 'Browser regression failed' }
+npm.cmd run build
+if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed' }
+git diff --check
+if ($LASTEXITCODE -ne 0) { throw 'Frontend diff check failed' }
+```
+
+Proveriti 5/5 buildova i prijavljeni broj testova. Prethodni mešoviti ciklus 81 Node/62 Chromium PASS; očekivano main bez komisijskog scenarija 80/61, potvrditi stvarnim izvršavanjem. Go util i pdf BLOCKED WAC na kućnom računaru; ne zaobilaziti. Ponoviti na poslu. ESLint konfiguracija ostaje ranije evidentirana tehnička stavka. Nema Oracle opt-in testova.
+
+Nakon potvrde identiteta EMSDB19CTEST/TED i lokalne konfiguracije, u tri odvojena PowerShell prozora:
+
+```powershell
+Set-Location D:\go_workspace\ddn_rdc
+$env:HTTP_SERVER_ADDRESS='127.0.0.1:8081'
+$env:FRONTEND_DOMAIN='localhost'
+$env:SECURE_COOKIE='false'
+$env:ALLOWED_ORIGINS='http://localhost:5100,http://localhost:5102'
+go run .
+```
+```powershell
+Set-Location D:\react_workspace\tis_frontend
+$env:VITE_BACKEND_URL='http://localhost:8081'
+npm.cmd run dev:portal
+```
+```powershell
+Set-Location D:\react_workspace\tis_frontend
+$env:VITE_BACKEND_URL='http://localhost:8081'
+npm.cmd run dev:pogonski
+```
+
+1. P1 read-only inventar TEST PGI/TED, zatim odvojeno PROD PGI/TED nakon nezavisne potvrde identiteta. Bez DDL/DML. Koristiti četiri readonly-*.sql skupa i pripadajuće sekcije postojećeg inventory.sql (posebno constraints, indexes, LOB, quotas, NLS, DBA kapacitet). TOAD: pokrenuti prvi SELECT, ručno potvrditi svih šest vrednosti, preostale SELECT pojedinačno; nedostupan objekat/pravo zabeležiti. PROD vrednosti nisu poznate; ne smatrati server različit od TEST automatski produkcijom. Za velike COUNT upite na produkciji posebno odobrenje opterećenja. Izvesti punu DDL CLOB definiciju vlasničkih objekata, nedostupne zavisnosti proslediti odgovarajućem vlasniku/DBA. Potvrditi SLANJE_POGIZV source i stvarnu semantiku PI_DD.ID_PI_PI pre bilo kakvog povezivanja. Bez generisanja veza.
+2. P1 main nezavisna regresija iznad, provera portala i PGI read-only T1–T4, postojeći mesečni izveštaj i istorija događaja/stavke. Naziv vrste uz sirovi ID/fallback, sve komisije, NULL/razmak/CLOB, bez mutacije. Uputstvo 1.0, svih 15 stranica, bez gubitka selekcije.
+3. P1 zadržani fixture 2099-07 / 20261221122515: očekivano 6 grupa, 7 stavki, 19 item history, 9 group history, 0 lock redova prema poslednjoj poslovnoj proveri. Koristiti postojeće G/I/H/L upite i RECOVER samo uz postojeći runbook i zaštitu, sačuvati stvarne fizičke ID-jeve i sve UUID/autorske trojke. Ne koristiti audit-cleanup.sql ranijih manifesta. Ne pokretati mutirajuću integraciju, acquire, save ili cleanup nad zadržanim fixture-om. Kasnije CHECK_PURGE sa tačnim identitetima i svim UUID, pa odvojeno odobren CLEANUP i POSTCHECK.
+4. P1 PDF fix grana nakon implementacije: proveriti sve statusne i browser scenarije iz odeljka 3, uključujući čekanje isteka access tokena (u međuvremenu read-only regresija u drugoj kartici), direktni URL bez prijave, obnovu i cache. Bez upisa u Oracle.
+5. P2 komisijska feature grana tek po kompletiranju SQL izvora i agregata: zaseban build/regresija, 0–8 izbor, T1–T4, originalno/efektivno trajanje i vrsta, PDF i ekran, poslednji dan, isti grupni ključ. Uporediti read-only SQL sa ekranom i PDF. Nepotpuna funkcija ostaje izvan main-a.
+6. P3 tema, prikaz PDF, guide, Šeme F5 i portal logout. Bez menjanja zadržanog fixture-a. Svaki rezultat evidentirati PASS/FAIL/BLOCKED/NOT RUN, verziju oba HEAD-a, očekivano i stvarno; neuspeh P1 zaustavlja zavisne provere.
+
+Procena aktivnog rada 60–90 min za inventar i nezavisnu main regresiju, 30–45 min za buduću PDF proveru; build, testovi i čekanje isteka access tokena dodatno zavise od računara i konfiguracije. Komisijska verifikacija se procenjuje nakon dostavljanja definicija.

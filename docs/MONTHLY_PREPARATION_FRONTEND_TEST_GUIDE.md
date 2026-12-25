@@ -763,3 +763,32 @@ Git diff --check PASS uz LF/CRLF upozorenja. Go izvor nije menjan, pa Go regresi
 6. P1: potvrditi da je broj aktivnih zaključavanja očekivan; zasebno evidentirati fizičke istekle slogove. Sačuvati fixture. Posle poslovnog prihvatanja formalno zatvoriti 91.7/91.8 i konačnu verziju uputstva. Za produkciju koristiti zaseban runbook.
 
 Završni pregled 24.12: svih 15 renderovanih A4 stranica vizuelno pregledano, numeracija 1/15–15/15 potvrđena. Direktne putanje HTML/PDF u lokalnom dev i preview režimu dostupne bez prijave (HTTP 200). Proveriti stvarni reverse proxy; zadržati demonstracione podatke i pre uključivanja bilo kakvog poverljivog sadržaja obezbediti serversku zaštitu direktnih putanja.
+
+## Poslovna verifikacija 25.12.2026.
+
+Na poslovnom računaru, frontend f1d87bf i backend 6088a9f, EMSDB19CTEST: Go test/build/vet PASS, Node 80/80 PASS, Chromium/interceptor 61/61 PASS, svih pet produkcijskih buildova i Git diff provere PASS. Usaglašene dimenzije, boje i ikone komandi, dijalozi u obe teme i stalno vidljive akcije odobreni su. Prvi klik nakon povratka fokusa, otvaranje uputstva u novoj kartici, PDF/print preview i očuvanje lokalne izmene TEST_UI_GUIDE, selekcije i lock-a po povratku PASS.
+
+Julski fixture 2099-07, RUN_ID 20261221122515: PI_DD_HIST 19, PI_DDD_HIST 9, ukupno lock slogova 0, aktivno 0. Dodatna istorija nastala je tokom demonstracije korisniku. Fixture ostaje sačuvan. Ne pokretati mutirajuće testove nad postojećim izmenjenim fixture-om niti cleanup bez odobrenja.
+
+91.7 je praktično verifikovana i korisnički odobrena. 91.8 ostaje otvorena do završne korisničke potvrde prikaza naziva vrste događaja. R01–R07, PRE-01–PRE-03 i produkcijski proxy ostaju evidentirani. Uputstvo 1.0 odobreno za upotrebu; S_KOM oznake UP, ZAM, VN, DV, TSU, TK, ..., AUT potvrđene, bez izmišljanja punih naziva. Zadržati demonstracione ilustracije i anonimnu dostupnost statičkog uputstva; pre poverljivog sadržaja uvesti zaštitu.
+
+Nove korekcije: istorija vrste događaja vraća opcioni naziv uz originalni decimalni ID za obe vrednosti, bez STATUS filtera; nepoznat/višeznačan ID ostaje vidljiv, null/razmak ne menjaju semantiku. Oracle potvrda jedinstvenosti ID/ID_S_TIPD i privilegije predstoji. Novi fixture DATIZV u ponoć; postojeći julski manifest zadržava pun originalni ključ. SQL i Go helper su usaglašeni za konkretni zadržani run ID. Nema Oracle mutacija.
+
+Mesečni izveštaj po komisijama ostaje na zasebnoj razvojnoj grani feature/pgi-monthly-report-commission. Ekranske korekcije, zbirni proračuni i Oracle potvrda predstoje.
+
+### Završna poslovna kontrola novih korekcija
+
+1. Sačuvati postojeći fixture 2099-07 i inventar 19/9/0; read-only provera istorije. Otvoriti izmenu vrste događaja za ZAM/VN/DV; proveriti puni par naziva, neaktivnu šifru, NULL, razmak i fallback ID ako postoje odgovarajući zapisi. Ne menjati podatke radi pronalaska scenarija.
+2. Proveriti odobreno uputstvo (1.0, svih osam oznaka, 15 numerisanih stranica); otvaranje i štampa uz aktivni draft.
+3. Pribaviti read-only Oracle metapodatke i potpune definicije iz produkcionog inventory.sql, uključujući PI_MM_V i PI_T4_MM_V, PI_TRAJANJE i S_VRPD. Bez DDL/DML.
+4. Komisijski izveštaj proveravati na zasebnoj razvojnoj grani nakon kompletiranja.
+5. Novi midnight fixture pripremati tek uz posebno odobrenje i slobodan namenski period. Postojeći julski run zadržava svoj stari puni ključ. Ne ponavljati mutirajuće testove nad njim.
+
+### Lokalne provere 25.12.2026.
+
+- Istorijski kombinovani lokalni ciklus pre razdvajanja: Node 81/81 i Chromium/interceptor 62/62 PASS. Nezavisna main regresija se evidentira odvojeno.
+- Produkcijski build svih pet aplikacija PASS nakon uputstva i istorije; završni PGI build nakon komisijske selekcije PASS. Poznata upozorenja o veličini paketa ostaju neblokirajuća.
+- Uputstvo 1.0 renderovano i svih 15 stranica pregledano, numeracija i ćirilica PASS. Šest demonstracionih ilustracija identično izvorima. Dev i production preview direktni URL-ovi HTML/PDF PASS; public i build kopije identične.
+- Go kompletna regresija sa TIS_ORACLE_TEST=0: cmd/api, repository/oraclerepo, internal/testsupport/preparationsave, models i token PASS, util BLOCKED (Windows Application Control); go build i vet PASS. Dodatni ciljani repository test PASS, sintetički test PDF renderovanja BLOCKED (Windows Application Control), vet PASS. Nije menjana sigurnosna politika. Ponoviti kompletan Go test i PDF test na poslovnom računaru.
+- Git diff --check oba repozitorijuma PASS uz poznata LF/CRLF upozorenja. Originalno uputstvo untracked, SHA-256 4F3F461C5450B67C09620B982C66242037C13685B344E5CA1A025CC22A6DDAC8.
+- Oracle operacije, mutirajući testovi, fixture cleanup, commit i push nisu izvršeni. Ekranska korekcija vrste/trajanja i zbirni proračuni ostaju otvoreni do dostavljanja stvarnih Oracle definicija; ne puštati delimičan mesečni izveštaj u produkciju.
