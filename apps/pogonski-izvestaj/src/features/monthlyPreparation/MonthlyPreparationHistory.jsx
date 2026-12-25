@@ -156,7 +156,7 @@ function HistoryValue({ summary, value, after }) {
     case "null": text = "Празно (NULL)"; break;
     case "empty": text = "Празан текст"; break;
     default:
-      text = value ? (value.vrednost === " " ? "Један размак" : value.vrednost)
+      text = value ? (value.vrednost === " " ? "Један размак" : (value.naziv ?? value.vrednost))
         : current.duzina == null ? "Вредност је доступна за учитавање" : `Дужина у бази: ${current.duzina}`;
   }
   return <Value data-new={after ? "" : undefined}>

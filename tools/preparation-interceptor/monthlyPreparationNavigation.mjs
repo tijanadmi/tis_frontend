@@ -1030,6 +1030,8 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
       if (point !== 4) {
         await choose("Историја ставке");
         await wait("document.querySelector('dialog article')?.textContent.includes('Опис ставке')", "physical item history");
+        await evaluate("[...document.querySelectorAll('dialog button')].find(b => b.closest('section')?.textContent.includes('Врста догађаја') && b.textContent === 'Учитај пуне вредности').click()");
+        await wait("[...document.querySelectorAll('dialog pre')].some(p => p.textContent === 'Плански рад') && [...document.querySelectorAll('dialog pre')].some(p => p.textContent === '13')", "resolved event type and missing-name fallback");
       }
       await choose("Затвори историју");
       await wait("!document.querySelector('dialog[open]')", "history closed");

@@ -169,12 +169,14 @@ async function runPage(t, navigation, production = false) {
                   prethodno: { stanje: "null", duzina: null }, novo: { stanje: "content", duzina: 15000 } },
                 { idIstorije: "9999999999999999998", labela: "Избор комисије",
                   prethodno: { stanje: "empty", duzina: 0 }, novo: { stanje: "content", duzina: 1 } },
+                ...(item ? [{ idIstorije: "9999999999999999999", labela: "Врста догађаја", prethodno: { stanje: "content", duzina: 2 }, novo: { stanje: "content", duzina: 2 } }] : []),
               ],
             })),
           });
         }
         if (path.endsWith("/istorija/vrednosti")) {
           const id = url.searchParams.get("idIstorije");
+          if (id.endsWith("9")) return json({ idIstorije: id, prethodno: { stanje: "content", vrednost: "12", naziv: "Плански рад" }, novo: { stanje: "content", vrednost: "13" } });
           return json({ idIstorije: id, prethodno: { stanje: "null", vrednost: null },
             novo: { stanje: "content", vrednost: id.endsWith("8") ? " " : "<b>историја</b>\n" + "Љ😀".repeat(5000) } });
         }
