@@ -7,7 +7,7 @@ const escape = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").rep
 const inline = text => escape(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
   .replace(/\x60([^\x60]+)\x60/g, "<code>$1</code>").replace(/\*([^*]+)\*/g, "<em>$1</em>")
   .replace(/\[([^\]]+)\]\((#[^\)]+)\)/g, '<a href="$2">$1</a>');
-const lines = readFileSync(source, "utf8").split("## Напомене за одобравање предлога")[0].trim().split(/\r?\n/);
+const lines = readFileSync(source, "utf8").split("## Напомене о издању")[0].trim().split(/\r?\n/);
 const html = [];
 let list = null;
 let table = false;
