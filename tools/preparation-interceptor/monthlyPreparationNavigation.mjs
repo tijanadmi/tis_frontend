@@ -995,7 +995,7 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
     await discard();
     await at("/dnevni");
   });
-  await scenario("Monthly report commission selection propagates to lists and details", async () => {
+  await scenario("Monthly report commission selection propagates to lists, details and bound PDF", async () => {
     await open("/");
     await ready('select[aria-label="Комисија"]');
     control.reportRequests = [];
@@ -1005,6 +1005,26 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
       field.dispatchEvent(new Event("change", { bubbles: true }));
     })()`);
     await check(() => control.reportRequests.filter(r => r.komisija === "4").length >= 4);
+    control.reportPDFRequests = [];
+    // Keep the synthetic PDF in a mock tab while exercising the actual
+    // dashboard click, authenticated transport and identity checks.
+    await evaluate(`(() => {
+      window.originalReportOpen = window.open;
+      window.reportPDFUrl = null;
+      window.open = () => {
+        const tab = { closed: false, opener: null, document: { title: "", body: {} },
+          location: { replace(url) { window.reportPDFUrl = url; tab.closed = true; } },
+          close() { tab.closed = true; } };
+        return tab;
+      };
+    })()`);
+    try {
+      await choose("📄 PDF");
+      await wait("window.reportPDFUrl?.startsWith('blob:')", "bound report PDF");
+      assert.deepEqual(control.reportPDFRequests, [{ komisija: "4", expected: String(control.userId ?? 101) }]);
+    } finally {
+      await evaluate("window.open = window.originalReportOpen");
+    }
     await ready('a[href*="/mesecni/t1"][href*="komisija=4"]');
     await press('a[href*="/mesecni/t1"][href*="komisija=4"]');
     await at("/mesecni/t1");

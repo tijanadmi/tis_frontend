@@ -227,6 +227,16 @@ async function runPage(t, navigation, production = false) {
           (control.reportRequests ??= []).push({ path, komisija: url.searchParams.get("komisija") });
           return json({ total: 1, dogadjaji: [] });
         }
+        if (path === "/reports/pi-mm/pdf") {
+          const expected = request.headers["x-pgi-report-identity"];
+          const actual = String(control.userId ?? 101);
+          (control.reportPDFRequests ??= []).push({ komisija: url.searchParams.get("komisija"), expected });
+          if (!(control.roles ?? ["PGI"]).includes("PGI")) return json({}, 403);
+          if (expected !== actual) return json({ code: "report_identity_mismatch" }, 409);
+          return response.writeHead(200, {
+            "Content-Type": "application/pdf", "Cache-Control": "no-store", "X-PGI-Report-Identity": actual,
+          }).end("%PDF-1.4");
+        }
         if (path === "/mesecni/priprema") return json({
           period, tipd, aktivnaKomisija: commission, totalGroups: 1, totalRows: 1,
           dogadjaji: [{

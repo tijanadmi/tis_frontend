@@ -276,3 +276,7 @@ Mesečni izveštaj po komisijama je poseban obavezan predprodukcijski obuhvat. U
 - Go kompletna regresija sa TIS_ORACLE_TEST=0: cmd/api, repository/oraclerepo, internal/testsupport/preparationsave, models i token PASS, util BLOCKED (Windows Application Control); go build i vet PASS. Dodatni ciljani repository test PASS, sintetički test PDF renderovanja BLOCKED (Windows Application Control), vet PASS. Nije menjana sigurnosna politika. Ponoviti kompletan Go test i PDF test na poslovnom računaru.
 - Git diff --check oba repozitorijuma PASS uz poznata LF/CRLF upozorenja. Originalno uputstvo untracked, SHA-256 4F3F461C5450B67C09620B982C66242037C13685B344E5CA1A025CC22A6DDAC8.
 - Oracle operacije, mutirajući testovi, fixture cleanup, commit i push nisu izvršeni. Ekranska korekcija vrste/trajanja i zbirni proračuni ostaju otvoreni do dostavljanja stvarnih Oracle definicija; ne puštati delimičan mesečni izveštaj u produkciju.
+
+## Formalno zatvaranje 28.12.2026.
+
+Na osnovu korisničkog odobrenja, faze **91.7 – editovanje mesečne pripreme** i **91.8 – pregled istorije izmena** formalno su završene 28.12.2026. u odobrenom obimu. Preostale pretprodukcijske provere, PDF autorizacija i mesečni izveštaj po komisijama ostaju zasebne aktivnosti. Zadržani testni fixture ostaje sačuvan.
