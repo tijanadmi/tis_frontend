@@ -5,6 +5,7 @@ import PropTypes from "prop-types";
 import Tag from "@tis/ui/Tag";
 // import { Flag } from "@tis/ui/Flag";
 import Button from "@tis/ui/Button";
+import { useUser } from "@tis/auth/useUser";
 
 import { openPiMmPdfReport } from "../../services/apiReports";
 import { getMonthStartEnd } from "@tis/utils/helpers";
@@ -48,6 +49,7 @@ const StyledTodayItem = styled.li`
 `;
 
 function MMItem({ naziv, tacka, year, month }) {
+  const { user } = useUser();
   const TIPD_MAP = {
     t1: "1",
     t2: "2",
@@ -63,6 +65,7 @@ function MMItem({ naziv, tacka, year, month }) {
       endDate: lastDay,
       tipd: TIPD_MAP[naziv] ?? "%", // ili kako već mapiraš
       komisija: "0",
+      expectedUser: user?.user_id,
     });
   };
 
