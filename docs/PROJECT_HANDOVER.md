@@ -131,3 +131,21 @@ Feature/pgi-monthly-report-commission lokalno je usklađena sa main nakon završ
 Lokalna regresija feature grane: Node 89/89 PASS, Chromium/interceptor 62/62 PASS (8 interceptor + 54 browser), production build 5/5 PASS. Go internal/testsupport/preparationsave, models, repository/oraclerepo i token PASS (uključujući postojeće repository testove komisije); cmd/api, pdf i util BLOCKED Windows Application Control. Go build, vet i Git diff --check PASS. Oracle opt-in isključen; bez Oracle operacija. Testirane main i feature verzije ne treba poistovećivati. Dodatna praktična verifikacija komisijskog izveštaja, stvarni Oracle izvori/agregati, praktični non-PGI nalog, PDF Šema i produkcijski proxy ostaju otvoreni. Završeno uputstvo i originalni lokalni nacrt sačuvani. Main dokumentacioni commit i merge feature grana ostaju lokalni do posebnog odobrenja push-a.
 
 Na poslovnom računaru ponoviti WAC-blokirane testove baš na komisijskoj feature grani: uz `TIS_ORACLE_TEST=0` i sve ostale Oracle opt-in vrednosti 0 izvršiti `go test ./cmd/api ./pdf ./util -count=1`, zatim kompletnu `go test ./... -count=1` regresiju. Rezultate ove grane evidentirati odvojeno od već potvrđenog main-a.
+
+## Mesečni izveštaj po komisijama – frontend implementacija
+
+Backend commit fa0dca00a15ec3331b44e0880bd594c839b0c8f4 praktično verifikovan na poslovnom računaru. Kompletni Go testovi, build i vet PASS, uključujući prethodno WAC blokirani paket. Dostavljeni rezultati EMSDB19CTEST za jul 2099: T1/ZAM dve stavke (Traj. kvar i Ispad), 120 MINUTES COMPLETE; T2/ZAM jedna stavka (Uključeno), 60 MINUTES COMPLETE; T1/DV EMPTY; T3/0 EMPTY, HOURS.
+
+Frontend na feature/pgi-monthly-report-commission koristi effective_vrpd/effective_naziv_vrpd i fizički id_pi_dd; VN/DV prikazuju traj_raw i nenull traj_correction u posebno označenom redu. Grafikon zadržava sve prisutne šifre, uključujući nemapirane i NULL. Kompletan /mesecni odgovor sa duration_total kešira se po tački, komisiji, periodu i FUP-u, bez stranice u ključu. Aktivni detaljni ekrani zadržavaju dosadašnji kompletan prikaz; postojeće alternativne paginirane komponente koriste isti rezultat uz lokalno izdvajanje stranice. Zbir se ne računa iz prikazane stranice. T1/T2 koriste HH:MM, T3 DD:HH, uz različite prikaze EMPTY, COMPLETE i INCOMPLETE. T4 zadržava prikaz, sa istim izborom testnog perioda.
+
+Za lokalni razvoj na poslovnom računaru eksplicitno uključiti testnu godinu (samo uz potvrđeno TEST odredište):
+
+    Set-Location D:\react_workspace\tis_frontend
+    $env:VITE_PGI_TEST_YEAR_2099 = '1'
+    npm.cmd run dev:pogonski
+
+Po završetku zaustaviti dev server i ukloniti varijablu: Remove-Item Env:VITE_PGI_TEST_YEAR_2099. Bez eksplicitnog opt-in-a, kao i u produkcijskom build-u, godina 2099 nije ponuđena i URL sa budućom godinom se ograničava na podrazumevanu dozvoljenu godinu. Nisu menjane lokalne konfiguracije.
+
+Praktična frontend verifikacija predstoji. Na postojećem julskom fixture-u potvrditi T1/ZAM dve stavke i 02:00, T2/ZAM Uključeno i 01:00, T1/DV prazan rezultat, T3/0 prazan rezultat uz DD:HH. Za VN/DV proveriti izvorno trajanje i odvojenu korekciju, uključujući 00:00 gde postoji; uporediti poznati međuzbir i brojače sa API-jem. Potvrditi FUP, promenu perioda, komisije, grafikon, PDF sa vezivanjem identiteta, T4 i pripremu. Ne menjati fixture, Oracle objekte ili podatke. Zadržati otvorene pretprodukcijske provere.
+
+Lokalno: Node testovi 94/94 PASS (pet novih testova), produkcijski build 5/5 PASS, ciljani Chromium testovi komisijskog prikaza i PDF identity binding PASS. Ponovljena kompletna Chromium/interceptor regresija 63/63 PASS (8 interceptor i 55 browser testova prema Node brojaču), uključujući produkcijski PGI scenario. Poznata Vite upozorenja zbog veličine paketa ostaju neblokirajuća.

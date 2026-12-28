@@ -1030,6 +1030,34 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
     await at("/mesecni/t1");
     await check(() => control.reportRequests.filter(r => r.komisija === "4").length >= 5);
   });
+  await scenario("Monthly report effective values, totals and development year", async () => {
+    control.commissionReportData = true;
+    try {
+      await open("/?month=7&year=2099&komisija=4");
+      await wait("document.body.textContent.includes('Nova vrsta')", "effective type legend");
+      await ready('select option[value="2099"]');
+      await open("/mesecni/t1?month=7&year=2099&komisija=4");
+      await ready('[data-duration-state="COMPLETE"]');
+      await wait("document.body.textContent.includes('DV: 00:00')", "DV zero correction");
+      assert.equal(await evaluate("document.querySelector('[data-duration-state]').textContent.includes('00:00')"), true);
+      assert.ok(control.reportRequests.some(r => r.tipd === 1 && r.komisija === "4" && r.start === "01.07.2099"));
+      const calls = control.reportRequests.length;
+      await go("/mesecni/t1?month=7&year=2099&komisija=4&page=2");
+      await delay(300);
+      assert.equal(control.reportRequests.length, calls);
+      await go("/mesecni/t1?month=7&year=2099&komisija=4&funp=TR");
+      await ready('[data-duration-state="EMPTY"]');
+      assert.ok(control.reportRequests.some(r => r.fup === "TR"));
+      await open("/mesecni/t2?month=7&year=2099&komisija=3");
+      await ready('[data-duration-state="INCOMPLETE"]');
+      await wait("document.body.textContent.includes('Uključeno')", "VN effective type");
+      await open("/mesecni/t3?month=7&year=2099&komisija=0");
+      await ready('[data-duration-state="EMPTY"]');
+      assert.equal(await evaluate("document.querySelector('[data-duration-state]').textContent.includes('DD:HH')"), true);
+    } finally {
+      delete control.commissionReportData;
+    }
+  });
   await scenario("91.8.C history tabs, paging, complete values and read-only access", async () => {
     await open();
     reset();

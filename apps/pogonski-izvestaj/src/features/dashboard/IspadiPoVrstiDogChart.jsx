@@ -1,3 +1,4 @@
+import { reportTypeChartData } from "../monthlyReport/reportValues";
 import styled from "styled-components";
 import PropTypes from "prop-types";
 import Heading from "@tis/ui/Heading";
@@ -194,41 +195,10 @@ const startDataDark = [
   },
 ];
 
-function prepareData(startData, dogadjaji) {
-  // A bit ugly code, but sometimes this is what it takes when working with real data 😅
-
-  function incArrayValue(arr, field) {
-    return arr.map((obj) =>
-      obj.duration === field ? { ...obj, value: obj.value + 1 } : obj
-    );
-  }
-
-  const data = dogadjaji
-    .reduce((arr, cur) => {
-      const num = cur.vrpd;
-      if (num === "1") return incArrayValue(arr, "APU Uspešno");
-      if (num === "3") return incArrayValue(arr, "Prol. kvar");
-      if (num === "4") return incArrayValue(arr, "Uzas .kvar");
-      if (num === "47") return incArrayValue(arr, "Ispad");
-      if (num === "48") return incArrayValue(arr, "Isp. pod  rukom");
-      if (num === "49") return incArrayValue(arr, "APU Neuspešno");
-      if (num === "50") return incArrayValue(arr, "Smetnja");
-      if (num === "79") return incArrayValue(arr, "Potencijalni kvar");
-      if (num === "84") return incArrayValue(arr, "Konzum u mraku");
-      if (num === "10") return incArrayValue(arr, "Traj. kvar");
-      if (num === "9") return incArrayValue(arr, "Ostalo");
-      if (num === "87") return incArrayValue(arr, "Prekid isporuke");
-      return arr;
-    }, startData)
-    .filter((obj) => obj.value > 0);
-
-  return data;
-}
-
 function IspadiPoVrstiDogChart({ dogadjaji }) {
   const { isDarkMode } = useDarkMode();
   const startData = isDarkMode ? startDataDark : startDataLight;
-  const data = prepareData(startData, dogadjaji);
+  const data = reportTypeChartData(dogadjaji, startData.map(item => item.color));
 
   // console.log("Dogadjaji: ", dogadjaji);
   // console.log("Data:", data);
@@ -253,7 +223,7 @@ function IspadiPoVrstiDogChart({ dogadjaji }) {
                 <Cell
                   fill={entry.color}
                   stroke={entry.color}
-                  key={entry.duration}
+                  key={entry.key}
                 />
               ))}
             </Pie>
@@ -262,7 +232,7 @@ function IspadiPoVrstiDogChart({ dogadjaji }) {
         </ResponsiveContainer>
         <LegendList aria-label="Легенда дијаграма">
           {data.map((entry) => (
-            <LegendItem key={entry.duration} $color={entry.color}>
+            <LegendItem key={entry.key} $color={entry.color}>
               <span>{entry.duration}</span>
             </LegendItem>
           ))}

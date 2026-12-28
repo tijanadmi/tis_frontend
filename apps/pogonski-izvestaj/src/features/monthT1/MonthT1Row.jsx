@@ -1,4 +1,5 @@
-﻿import styled from "styled-components";
+import { reportDuration, reportEventType } from "../monthlyReport/reportValues";
+import styled from "styled-components";
 import PropTypes from "prop-types";
 
 // import Tag from "@tis/ui/Tag";
@@ -27,22 +28,25 @@ const Stacked = styled.div`
 `;
 
 function MonthT1Row({
-  pk: {
+  pk,
+  commission,
+}) {
+  const {
     id: id,
     stav,
     vrepoc,
     vrezav,
-    trajnje,
+
     id1,
     id2,
     ob_sif,
     naz_ob,
     polje_trafo,
-    naziv_vrpd,
+
     uzrok,
     weather_conditions,
-  },
-}) {
+  } = pk;
+  const duration = reportDuration(pk, commission);
   //   const navigate = useNavigate();
   //   const { checkout, isCheckingOut } = useCheckout();
   //   const { deleteBooking, isDeleting } = useDeleteBooking();
@@ -82,7 +86,8 @@ function MonthT1Row({
         <span>{vrezav}</span>
       </Stacked>
       <Stacked>
-        <span>{trajnje}</span>
+        <span>{duration.original}</span>
+        {duration.correction !== null && <span>{duration.correction}</span>}
       </Stacked>
       {/* <Stacked>
         <span>{podvrsta_prek}</span>
@@ -98,7 +103,7 @@ function MonthT1Row({
         <span>{polje_trafo}</span>
       </Stacked>
       <Stacked>
-        <span>{naziv_vrpd}</span>
+        <span>{reportEventType(pk).name}</span>
         <span>{weather_conditions}</span>
       </Stacked>
       <Stacked>

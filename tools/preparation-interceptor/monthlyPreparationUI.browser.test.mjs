@@ -24,7 +24,7 @@ test("K03 production PGI hides workspace and developer tools until logout confir
   { skip: !executable, timeout: 120_000 }, t => runPage(t, true, true));
 
 async function runPage(t, navigation, production = false) {
-  const define = { "import.meta.env.VITE_BACKEND_URL": JSON.stringify("/mock") };
+  const define = { "import.meta.env.VITE_BACKEND_URL": JSON.stringify("/mock"), "import.meta.env.VITE_PGI_TEST_YEAR_2099": JSON.stringify("1") };
   // Serve the real production bundle from memory. No test globals in this build.
   const bundle = production && await build({ root, define, logLevel: "error", build: { write: false } });
   const control = { calls: [], prompts: 0, network: [], jsPosts: 0 };
@@ -224,7 +224,28 @@ async function runPage(t, navigation, production = false) {
             izmenjenoDogadjaja: 0, izmenjenoStavki: 1, izmenjenoPolja: 1 });
         }
         if (["/mesecni", "/mesecnip", "/mesecnit4", "/mesecnit4p"].includes(path)) {
-          (control.reportRequests ??= []).push({ path, komisija: url.searchParams.get("komisija") });
+          (control.reportRequests ??= []).push({ path, komisija: url.searchParams.get("komisija"), tipd, start: url.searchParams.get("start_date"), fup: url.searchParams.get("fup") });
+          if (control.commissionReportData && path === "/mesecni") {
+            const code = url.searchParams.get("komisija");
+            const filter = url.searchParams.get("fup");
+            const rows = tipd === 3 || filter === "TR" ? [] : [{
+              id: 1, id_pi_dd: "9999999999999999999", tipd: String(tipd),
+              datizv: "05.07.2099", datizv_full: "2099-07-05T08:12:01",
+              vrepoc: "08:00", vrezav: "09:00", trajnje: "01:00", traj_raw: "01:00",
+              traj_correction: code === "4" ? "00:00" : null,
+              vrpd: "12", naziv_vrpd: "Original", effective_vrpd: "999",
+              effective_naziv_vrpd: tipd === 2 ? "Uključeno" : "Nova vrsta",
+            }];
+            const empty = rows.length === 0;
+            const incomplete = tipd === 2 && code === "3" && !empty;
+            const subtotal = empty || incomplete ? null : code === "4" ? 0 : 60;
+            return json({ total: rows.length, dogadjaji: rows,
+              duration_total: { unit: tipd === 3 ? "HOURS" : "MINUTES", physical_rows: rows.length,
+                valid_rows: empty || incomplete ? 0 : 1, null_rows: incomplete ? 1 : 0, invalid_rows: 0,
+                known_subtotal: subtotal, complete_total: subtotal,
+                total_state: empty ? "EMPTY" : incomplete ? "INCOMPLETE" : "COMPLETE" }
+            });
+          }
           return json({ total: 1, dogadjaji: [] });
         }
         if (path === "/reports/pi-mm/pdf") {
