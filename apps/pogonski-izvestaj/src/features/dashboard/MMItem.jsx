@@ -13,22 +13,24 @@ import { getMonthStartEnd } from "@tis/utils/helpers";
 
 const StyledTodayItem = styled.li`
   display: grid;
-  grid-template-columns: 18rem 5rem 9rem 9rem;
-  gap: 1.2rem;
+  grid-template-columns: minmax(0, 1fr) 3.5rem auto auto;
+  gap: .6rem;
   align-items: center;
 
-  font-size: 1.4rem;
-  padding: 0.8rem 0;
+  font-size: 1.25rem;
+  padding: .45rem 0;
   border-bottom: 1px solid var(--color-grey-100);
 
   &:first-child {
     border-top: 1px solid var(--color-grey-100);
   }
 
+  & button, & a { font-size: 1.2rem; padding: .3rem .6rem; }
+  & > :first-child { overflow-wrap: anywhere; white-space: normal; }
   @media (max-width: 560px) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0.8rem 1.2rem;
-    padding: 1.2rem 0;
+    padding: .6rem 0;
 
     & > :nth-child(1) {
       justify-self: start;

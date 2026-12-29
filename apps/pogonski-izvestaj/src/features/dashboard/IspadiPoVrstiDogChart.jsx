@@ -17,11 +17,11 @@ const ChartBox = styled.div`
   border: 1px solid var(--color-grey-100);
   border-radius: var(--border-radius-md);
 
-  padding: 2.4rem 3.2rem;
+  padding: 1rem;
   grid-column: 3 / span 2;
 
   & > *:first-child {
-    margin-bottom: 1.6rem;
+    margin-bottom: .7rem;
   }
 
   & .recharts-pie-label-text {
@@ -31,9 +31,9 @@ const ChartBox = styled.div`
 
 const ChartContent = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   align-items: center;
-  gap: 1.6rem 2.4rem;
+  gap: .8rem;
   min-width: 0;
 `;
 
@@ -41,7 +41,7 @@ const LegendList = styled.ul`
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   align-content: center;
-  gap: 0.8rem 1.6rem;
+  gap: .35rem .8rem;
   min-width: 0;
 `;
 
@@ -50,8 +50,8 @@ const LegendItem = styled.li`
   align-items: flex-start;
   gap: 0.8rem;
   min-width: 0;
-  color: ${(props) => props.$color};
-  font-size: 1.4rem;
+  color: var(--color-grey-700);
+  font-size: 1.25rem;
   line-height: 1.35;
 
   &::before {
@@ -207,7 +207,7 @@ function IspadiPoVrstiDogChart({ dogadjaji }) {
     <ChartBox>
       <Heading as="h2">Испади/кварови по врсти догађаја</Heading>
       <ChartContent>
-        <ResponsiveContainer width="100%" height={240}>
+        <ResponsiveContainer width="100%" height={220}>
           <PieChart>
             <Pie
               data={data}

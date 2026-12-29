@@ -1,7 +1,6 @@
 import YearSelect from "../monthlyReport/MonthlyReportYearSelect";
 import MonthSelect from "@tis/ui/MonthSelect";
-import TableOperations from "@tis/ui/TableOperations";
-import MonthlyReportBack from "../monthlyReport/MonthlyReportBack";
+import { ReportControls as TableOperations } from "../monthlyReport/MonthlyReportLayout";
 
 function MonthT4TableOperation() {
   return (
@@ -9,7 +8,6 @@ function MonthT4TableOperation() {
       <TableOperations>
         <MonthSelect />
         <YearSelect></YearSelect>
-        <MonthlyReportBack />
       </TableOperations>
     </>
   );

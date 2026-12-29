@@ -41,10 +41,12 @@ async function runPage(t, navigation, production = false) {
     name: "monthly-preparation-test-api",
     enforce: "pre",
     transform(code, id) {
-      if (navigation && id.endsWith("/src/pages/MonthT1.jsx")) {
-        // Exercise the existing paginated variant through the same real table and hook.
-        return 'import PagedMonthT1 from "../features/monthT1/MonthT1Table1";\n' +
-          code.replace("<MonthT1Table />", '{new URLSearchParams(location.search).has("testPaged") ? <PagedMonthT1 /> : <MonthT1Table />}');
+      const monthPage = id.match(/\/src\/pages\/MonthT([1-4])\.jsx$/);
+      if (navigation && monthPage) {
+        // Exercise all four existing paginated variants only in the local test harness.
+        const point = monthPage[1];
+        return `import PagedMonth from "../features/monthT${point}/MonthT${point}Table1";\n` +
+          code.replace(`<MonthT${point}Table />`, `{new URLSearchParams(location.search).has("testPaged") ? <PagedMonth /> : <MonthT${point}Table />}`);
       }
       if (navigation && id.endsWith("/src/App.jsx")) {
         // Exercise the shared layout without PGI callbacks in a separate document.
@@ -230,6 +232,28 @@ async function runPage(t, navigation, production = false) {
         }
         if (["/mesecni", "/mesecnip", "/mesecnit4", "/mesecnit4p"].includes(path)) {
           (control.reportRequests ??= []).push({ path, komisija: url.searchParams.get("komisija"), tipd, start: url.searchParams.get("start_date"), fup: url.searchParams.get("fup"), page: url.searchParams.get("page_id") });
+          if (control.layoutReportData) {
+            const t4 = path.startsWith("/mesecnit4");
+            const rows = Array.from({ length: 6 }, (_, index) => ({
+              id: index + 1, id_pi_dd: String(9001 + index), tipd: String(tipd),
+              id1: String(10001 + index), id2: "100", datizv: "05.07.2099",
+              datizv_full: "2099-07-05T08:12:01", vrepoc: "05.07.2099 08:12",
+              vrezav: "05.07.2099 12:36", trajnje: "04:24", traj_raw: "04:24",
+              effective_traj: "04:24", vrpd: "1", effective_vrpd: "1",
+              effective_naziv_vrpd: "Демонстрациона врста догађаја",
+              ob_sif: "DEMO-110", naz_ob: "Демонстрациони објекат са дужим називом",
+              polje_trafo: "ДВ страна 110 kV — демонстрационо поље",
+              weather_conditions: "Падавине", uzrok: "Технички узрок / Контрола",
+              razlog: "Планирано укључење / Испитивање опреме",
+              description: "Демонстрациони текст догађаја за проверу распореда.",
+              mrc: "Демонстрациони диспечерски центар",
+              tekst: "Демонстрациони групни текст за проверу приказа Т4.",
+              ...(t4 ? { tipd: "4" } : {}),
+            }));
+            const page = Number(url.searchParams.get("page_id") || 1);
+            const size = Number(url.searchParams.get("page_size") || rows.length);
+            return json({ total: rows.length, dogadjaji: rows.slice((page - 1) * size, page * size) });
+          }
           if (control.unionReportData && path === "/mesecni") {
             const code = url.searchParams.get("komisija");
             const entries = [

@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import styled from "styled-components";
 import MonthT4Row from "./MonthT4Row";
-import Table from "@tis/ui/Table";
+import Table from "../monthlyReport/MonthlyReportTable";
 import Menus from "@tis/ui/Menus";
 
 import { useListMonthT4 } from "./useListMonthT4";
@@ -21,7 +21,9 @@ const Opis = styled.div`
   gap: 0.2rem;
   color: var(--color-grey-500);
   font-size: 1.2rem;
-  margin-left: 20px; /* Dodaje levi margin */
+  margin: 0;
+  padding-inline: .75rem;
+  overflow-wrap: anywhere;
   border-bottom: 1px solid var(--color-grey-300); /* Dodaje crtu ispod */
   padding-bottom: 4px; /* Razmak između teksta i crte */
 `;
@@ -36,7 +38,7 @@ function MonthT4Table() {
 
   return (
     <Menus>
-      <Table columns=" 0.5fr 0.5fr 1.6fr 6fr ">
+      <Table point={4}>
         <Table.Header>
           {/* <StackedH>
             <span>Из</span>

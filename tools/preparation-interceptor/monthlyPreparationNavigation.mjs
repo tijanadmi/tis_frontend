@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 export async function navigationScenarios({ t, send, evaluate, wait, click, control, port, base, conflict }) {
@@ -1133,6 +1135,79 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
       }
     } finally {
       delete control.unionReportData;
+    }
+  });
+  await scenario("Monthly report compact layout aligns all headers and rows at multiple sizes", async () => {
+    control.layoutReportData = true;
+    const sizes = [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 420, height: 800 }];
+    const screenshot = async name => {
+      if (!process.env.PGI_REPORT_SCREENSHOTS) return;
+      const { data } = await send("Page.captureScreenshot", { format: "png" });
+      writeFileSync(join(process.env.PGI_REPORT_SCREENSHOTS, name + ".png"), Buffer.from(data, "base64"));
+    };
+    const theme = async dark => {
+      const current = await evaluate("document.documentElement.classList.contains('dark-mode')");
+      if (current !== dark) {
+        await evaluate("document.querySelector('body header li:first-child button').click()");
+      }
+      await wait(`document.documentElement.classList.contains("${dark ? "dark-mode" : "light-mode"}") && !document.documentElement.classList.contains("${dark ? "light-mode" : "dark-mode"}")`, "settled theme");
+      await delay(350);
+    };
+    try {
+      await open("/?month=7&year=2099&komisija=0");
+      await wait("document.body.textContent.includes('Демонстрациона врста догађаја')", "dashboard data");
+      for (const size of sizes) {
+        await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
+        for (const dark of [false, true]) {
+          await theme(dark);
+          await delay(120);
+          assert.equal(await evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 2"), true, "dashboard horizontal overflow");
+          if (size.width === 1440) await screenshot("dashboard-" + (dark ? "dark" : "light"));
+        }
+      }
+      for (const point of [1, 2, 3, 4]) {
+        for (const paged of [false, true]) {
+          await open(`/mesecni/t${point}?month=7&year=2099&komisija=0${paged ? "&testPaged=1&page=1" : ""}`);
+          await wait("document.querySelectorAll('[role=table] section [role=row]').length === " + (paged ? 5 : 6), "report rows");
+          for (const size of sizes) {
+            await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
+            for (const dark of [false, true]) {
+              await theme(dark);
+              const result = await evaluate(`(() => {
+                const table = document.querySelector('[data-monthly-report-table] [role=table]');
+                const head = table.querySelector('header');
+                const rows = [...table.querySelectorAll('section [role=row]')];
+                const css = getComputedStyle(head);
+                const aligned = rows.every(row => {
+                  const rowCSS = getComputedStyle(row);
+                  return row.children.length === head.children.length &&
+                    css.gridTemplateColumns === rowCSS.gridTemplateColumns &&
+                    css.paddingLeft === rowCSS.paddingLeft && css.paddingRight === rowCSS.paddingRight &&
+                    [...head.children].every((cell, i) => {
+                      const a = cell.getBoundingClientRect(), b = row.children[i].getBoundingClientRect();
+                      return Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1;
+                    });
+                });
+                const back = [...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Назад').getBoundingClientRect();
+                const title = document.querySelector('main h1').getBoundingClientRect();
+                return { aligned, columns: head.children.length, back: back.bottom <= title.top && Math.abs(back.left-title.left) < 1,
+                  overflow: document.querySelector('main').scrollWidth > document.querySelector('main').clientWidth + 2 };
+              })()`);
+              assert.equal(result.aligned, true, JSON.stringify({ point, paged, size, dark, result }));
+              assert.equal(result.columns, [9, 9, 10, 4][point-1]);
+              assert.equal(result.back, true);
+              assert.equal(result.overflow, false);
+              if (!paged && (size.width === 1440 || point === 2 && dark)) {
+                await screenshot(`t${point}-${size.width}-${dark ? "dark" : "light"}`);
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      delete control.layoutReportData;
+      await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 850, deviceScaleFactor: 1, mobile: false });
+      await theme(false);
     }
   });
   await scenario("91.8.C history tabs, paging, complete values and read-only access", async () => {

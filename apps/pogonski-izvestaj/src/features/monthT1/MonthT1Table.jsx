@@ -1,7 +1,7 @@
 import MonthlyReportTableBody from "../monthlyReport/MonthlyReportTableBody";
 import styled from "styled-components";
 import MonthT1Row from "./MonthT1Row";
-import Table from "@tis/ui/Table";
+import Table from "../monthlyReport/MonthlyReportTable";
 import Menus from "@tis/ui/Menus";
 import Button from "@tis/ui/Button";
 import { useSearchParams } from "react-router-dom";
@@ -49,7 +49,7 @@ function MonthT1Table() {
 
   return (
     <Menus>
-      <Table columns="0.4fr 0.4fr 0.4fr 1.6fr 1fr 2.5fr 2.5fr 1.2fr 1.2fr">
+      <Table point={1}>
         <Table.Header>
           {/* <StackedH>
             <span>Из</span>

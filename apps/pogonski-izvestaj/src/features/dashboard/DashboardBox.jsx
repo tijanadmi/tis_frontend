@@ -1,4 +1,4 @@
-﻿import styled from "styled-components";
+import styled from "styled-components";
 
 const DashboardBox = styled.div`
   /* Box */
@@ -6,11 +6,11 @@ const DashboardBox = styled.div`
   border: 1px solid var(--color-grey-100);
   border-radius: var(--border-radius-md);
 
-  padding: 3.2rem;
+  padding: 1rem;
 
   display: flex;
   flex-direction: column;
-  gap: 2.4rem;
+  gap: .7rem;
 `;
 
 export default DashboardBox;

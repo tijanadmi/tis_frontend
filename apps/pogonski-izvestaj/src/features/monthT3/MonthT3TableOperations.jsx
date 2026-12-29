@@ -1,8 +1,7 @@
 import Filter from "@tis/ui/Filter";
 import YearSelect from "../monthlyReport/MonthlyReportYearSelect";
 import MonthSelect from "@tis/ui/MonthSelect";
-import TableOperations from "@tis/ui/TableOperations";
-import MonthlyReportBack from "../monthlyReport/MonthlyReportBack";
+import { ReportControls as TableOperations } from "../monthlyReport/MonthlyReportLayout";
 
 function MonthT3TableOperation() {
   return (
@@ -21,7 +20,6 @@ function MonthT3TableOperation() {
         />
         <MonthSelect />
         <YearSelect></YearSelect>
-        <MonthlyReportBack />
       </TableOperations>
     </>
   );

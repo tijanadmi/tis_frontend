@@ -1,7 +1,7 @@
 import Select from "@tis/ui/Select";
 import YearSelect from "../monthlyReport/MonthlyReportYearSelect";
 import MonthSelect from "@tis/ui/MonthSelect";
-import TableOperations from "@tis/ui/TableOperations";
+import { ReportControls as TableOperations } from "../monthlyReport/MonthlyReportLayout";
 import { useSearchParams } from "react-router-dom";
 import { monthlyReportCommission, monthlyReportCommissions } from "../../services/monthlyReportCommission";
 

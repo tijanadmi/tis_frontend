@@ -9,9 +9,10 @@ const Opis = styled.div`
   gap: 0.2rem;
   color: var(--color-grey-500);
   font-size: 1.2rem;
-  margin-left: 20px;
+  margin: 0;
+  padding-inline: .75rem;
   border-bottom: 1px solid var(--color-grey-300);
-  padding-bottom: 4px;
+  padding-block: .25rem .4rem;
   grid-column: 1 / -1;
   overflow-wrap: anywhere;
 `;

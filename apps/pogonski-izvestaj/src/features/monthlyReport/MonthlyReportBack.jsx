@@ -10,6 +10,12 @@ const BackLink = styled(ButtonText)`
   align-items: center;
   gap: 0.4rem;
   white-space: nowrap;
+  align-self: flex-start;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  padding: .15rem 0;
+  color: var(--color-grey-700);
+  &:hover, &:active { color: var(--color-grey-900); text-decoration: underline; }
 `;
 
 export default function MonthlyReportBack() {

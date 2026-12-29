@@ -63,7 +63,7 @@ function IspadiPoDanimaChart({ dogadjaji, year, month }) {
         {format(allDates.at(-1), "dd.MM.yyyy")}{" "}
       </Heading>
 
-      <ResponsiveContainer height={300} width="100%">
+      <ResponsiveContainer height={220} width="100%">
         <AreaChart data={data}>
           <XAxis
             dataKey="label"

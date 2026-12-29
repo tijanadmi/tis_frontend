@@ -12,20 +12,20 @@ const StyledToday = styled.div`
   border: 1px solid var(--color-grey-100);
   border-radius: var(--border-radius-md);
 
-  padding: 3.2rem;
+  padding: 1rem;
   display: flex;
   flex-direction: column;
-  gap: 2.4rem;
+  gap: .7rem;
   grid-column: 1 / span 2;
-  padding-top: 2.4rem;
+
 
   @media (max-width: 560px) {
-    padding: 2.4rem 1.6rem;
+    padding: .8rem;
   }
 `;
 
 const TodayList = styled.ul`
-  overflow: scroll;
+  overflow: auto;
   overflow-x: hidden;
 
   /* Removing scrollbars for webkit, firefox, and ms, respectively */
@@ -38,7 +38,7 @@ const TodayList = styled.ul`
 
 const NoActivity = styled.p`
   text-align: center;
-  font-size: 1.8rem;
+  font-size: 1.4rem;
   font-weight: 500;
   margin-top: 0.8rem;
 `;
