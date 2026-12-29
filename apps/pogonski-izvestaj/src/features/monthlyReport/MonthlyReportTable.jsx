@@ -20,7 +20,7 @@ const ScrollArea = styled.div`
   & > [role="table"] {
     min-width: ${p => p.$minWidth}rem;
     max-width: none;
-    font-size: 1.6rem;
+    font-size: 1.5rem;
     line-height: 1.4;
     border-radius: var(--border-radius-sm);
   }
@@ -52,9 +52,9 @@ const ScrollArea = styled.div`
 
   & [role="table"] > section { margin: 0; }
   & [role="table"] > section > [role="row"] {
-    font-size: 1.6rem;
+    font-size: 1.5rem;
     line-height: 1.4;
-    padding-block: .65rem;
+    padding-block: .8rem;
     border-bottom: 1px solid var(--color-grey-200);
     & span:first-child { color: var(--color-grey-800); }
     & span + span { color: var(--color-grey-600); }
@@ -68,10 +68,10 @@ const ScrollArea = styled.div`
   }
 
   & [role="table"] > section > [data-report-event-description] {
-    font-size: 1.6rem;
-    line-height: 1.5;
+    font-size: 1.4rem;
+    line-height: 1.4;
     color: var(--color-grey-800);
-    padding: .45rem .75rem .85rem;
+    padding: .8rem .75rem;
     border-bottom: 2px solid var(--color-grey-400);
     white-space: pre-wrap;
     overflow-wrap: anywhere;

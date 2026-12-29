@@ -1228,6 +1228,8 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
                   rowFont: parseFloat(rowStyle.fontSize),
                   descFont: parseFloat(descStyle.fontSize),
                   descLine: parseFloat(descStyle.lineHeight),
+                  rowPadding: [getComputedStyle(rows[0]).paddingTop, getComputedStyle(rows[0]).paddingBottom],
+                  descPadding: [descStyle.paddingTop, descStyle.paddingBottom],
                   separator: parseFloat(descStyle.borderBottomWidth),
                   descriptions: descriptions.length,
                   back: back.bottom <= title.top && Math.abs(back.left-title.left) < 1,
@@ -1237,9 +1239,11 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
               assert.equal(result.columns, [9, 9, 10, 4][point-1]);
               assert.equal(result.back, true);
               assert.equal(result.overflow, false);
-              assert.equal(result.rowFont, 16);
-              assert.equal(result.descFont, 16);
-              assert.ok(result.descLine >= 24);
+              assert.equal(result.rowFont, 15);
+              assert.equal(result.descFont, 14);
+              assert.ok(Math.abs(result.descLine - 19.6) < .01);
+              assert.deepEqual(result.rowPadding, ["8px", "8px"]);
+              assert.deepEqual(result.descPadding, ["8px", "8px"]);
               assert.ok(result.separator >= 2);
               assert.equal(result.descriptions, point === 4 ? (paged ? 5 : 6) : (paged ? 2 : 3));
               if (!paged && (size.width === 1440 || point === 2 && dark)) {
