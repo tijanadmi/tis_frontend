@@ -8,12 +8,18 @@ test("effective type preserves unknown IDs and never borrows the original name",
   assert.equal(reportEventType({ effective_vrpd: null, effective_naziv_vrpd: null }).id, null);
 });
 
-test("VN and DV use raw original and preserve zero correction while other commissions keep old display", () => {
-  const row = { trajnje: "1:02:00", traj_raw: "26:00", traj_correction: "00:00" };
-  assert.deepEqual(reportDuration(row, "3"), { original: "26:00", correction: "VN: 00:00" });
-  assert.equal(reportDuration(row, "4").correction, "DV: 00:00");
-  assert.deepEqual(reportDuration(row, "2"), { original: "1:02:00", correction: null });
-  assert.deepEqual(reportDuration({ traj_raw: null, traj_correction: null }, "4"), { original: "", correction: null });
+test("VN and DV display only effective duration, including zero, and other commissions keep old display", () => {
+  for (const [original, corrected] of [["02:30", "24:00"], ["29:57", "120:15"], ["35:12", "1:02"], ["01:00", "00:00"]]) {
+    const row = { trajnje: "1:02:00", traj_raw: original, traj_correction: corrected, effective_traj: corrected };
+    for (const commission of ["3", "4"]) {
+      assert.equal(reportDuration(row, commission), corrected);
+      assert.equal(reportDuration({ ...row, traj_correction: null, effective_traj: original }, commission), original);
+      assert.equal(reportDuration({ ...row, effective_traj: null }, commission), "");
+    }
+    for (const commission of ["0", "1", "2", "5", "6", "7", "8"]) {
+      assert.equal(reportDuration(row, commission), "1:02:00");
+    }
+  }
 });
 
 test("chart counts every physical row by effective ID, including duplicate names and missing IDs", () => {

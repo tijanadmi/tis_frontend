@@ -64,7 +64,7 @@ function MonthT3Table() {
             <span>Изв.</span>
           </StackedH>
           <StackedH>
-            <span>Почетна</span>
+            <span>Почетак</span>
             <span>Крај</span>
           </StackedH>
           <StackedH>

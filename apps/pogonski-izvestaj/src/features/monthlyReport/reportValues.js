@@ -9,12 +9,10 @@ export function reportEventType(row) {
 }
 
 export function reportDuration(row, commission) {
-  const label = commission === "3" ? "VN" : commission === "4" ? "DV" : null;
-  return {
-    original: label ? row.traj_raw ?? "" : row.trajnje ?? "",
-    correction: label && row.traj_correction != null
-      ? `${label}: ${row.traj_correction}` : null,
-  };
+  if (commission === "3" || commission === "4") {
+    return row.effective_traj ?? "";
+  }
+  return row.trajnje ?? "";
 }
 
 export function reportYear(value, allowTestYear, today = new Date()) {

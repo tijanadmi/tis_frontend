@@ -61,7 +61,7 @@ function MonthT2Table() {
             <span></span>
           </StackedH>
           <StackedH>
-            <span>Почетна</span>
+            <span>Почетак</span>
             <span>Крај</span>
           </StackedH>
           <StackedH>

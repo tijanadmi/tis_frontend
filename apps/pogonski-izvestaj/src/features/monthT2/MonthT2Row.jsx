@@ -86,8 +86,7 @@ function MonthT2Row({
         <span>{vrezav}</span>
       </Stacked>
       <Stacked>
-        <span>{duration.original}</span>
-        {duration.correction !== null && <span>{duration.correction}</span>}
+        <span>{duration}</span>
       </Stacked>
       {/* <Stacked>
         <span>{podvrsta_prek}</span>

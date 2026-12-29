@@ -230,6 +230,25 @@ async function runPage(t, navigation, production = false) {
         }
         if (["/mesecni", "/mesecnip", "/mesecnit4", "/mesecnit4p"].includes(path)) {
           (control.reportRequests ??= []).push({ path, komisija: url.searchParams.get("komisija"), tipd, start: url.searchParams.get("start_date"), fup: url.searchParams.get("fup"), page: url.searchParams.get("page_id") });
+          if (control.unionReportData && path === "/mesecni") {
+            const code = url.searchParams.get("komisija");
+            const entries = [
+              { id: 1, flags: ["1", "1", "1"], type: "Original A", vrpd: "12", duration: "01:20" },
+              { id: 2, flags: ["0", "1", "1"], type: "Original B", vrpd: "13", duration: "02:10" },
+              { id: 3, flags: ["0", null, " "], type: "Not selected", vrpd: "14", duration: "03:00" },
+            ];
+            const rows = entries.filter(entry => code === "0" ? entry.flags.includes("1") : entry.flags[Number(code)-1] === "1")
+              .map(entry => ({
+                id: entry.id, id_pi_dd: String(2000 + entry.id), tipd: String(tipd),
+                id1: String(entry.id), id2: "1", datizv_full: "2099-07-05T08:12:01", datizv: "05.07.2099",
+                trajnje: entry.duration, traj_raw: entry.duration, traj_dv: "00:00", traj_vno: "24:00",
+                vrpd: entry.vrpd, naziv_vrpd: entry.type, id_s_vrpd_zam: "21", nazvrpd_zam: "Corrected",
+                effective_vrpd: code === "0" ? entry.vrpd : "21",
+                effective_naziv_vrpd: code === "0" ? entry.type : "Corrected",
+                effective_traj: entry.duration, traj_correction: null, description: "Synthetic event",
+              }));
+            return json({ total: rows.length, dogadjaji: rows });
+          }
           if (control.groupedReportData && path === "/mesecnip") {
             const rows = Array.from({ length: 7 }, (_, index) => ({
               id: index + 1, id_pi_dd: String(1001 + index), tipd: "1", id1: index < 6 ? "91" : "92",
@@ -263,18 +282,18 @@ async function runPage(t, navigation, production = false) {
               id: 1, id_pi_dd: "9999999999999999999", tipd: String(tipd),
               datizv: "05.07.2099", datizv_full: "2099-07-05T08:12:01",
               vrepoc: "08:00", vrezav: "09:00", trajnje: "01:00", traj_raw: "01:00",
-              traj_correction: code === "4" ? "00:00" : null,
+              traj_correction: code === "4" ? "00:00" : code === "3" ? "02:30" : null,
+              effective_traj: code === "4" ? "00:00" : code === "3" ? "02:30" : "01:00",
               vrpd: "12", naziv_vrpd: "Original", effective_vrpd: "999",
               effective_naziv_vrpd: tipd === 2 ? "Uključeno" : "Nova vrsta",
             }];
             const empty = rows.length === 0;
-            const incomplete = tipd === 2 && code === "3" && !empty;
-            const subtotal = empty || incomplete ? null : code === "4" ? 0 : 60;
+            const subtotal = empty ? null : code === "4" ? 0 : code === "3" ? 150 : 60;
             return json({ total: rows.length, dogadjaji: rows,
               duration_total: { unit: tipd === 3 ? "HOURS" : "MINUTES", physical_rows: rows.length,
-                valid_rows: empty || incomplete ? 0 : 1, null_rows: incomplete ? 1 : 0, invalid_rows: 0,
+                valid_rows: empty ? 0 : 1, null_rows: 0, invalid_rows: 0,
                 known_subtotal: subtotal, complete_total: subtotal,
-                total_state: empty ? "EMPTY" : incomplete ? "INCOMPLETE" : "COMPLETE" }
+                total_state: empty ? "EMPTY" : "COMPLETE" }
             });
           }
           return json({ total: 1, dogadjaji: [] });

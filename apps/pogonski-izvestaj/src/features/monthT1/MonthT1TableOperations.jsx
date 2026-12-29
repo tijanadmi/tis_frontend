@@ -2,12 +2,9 @@ import Filter from "@tis/ui/Filter";
 import YearSelect from "../monthlyReport/MonthlyReportYearSelect";
 import MonthSelect from "@tis/ui/MonthSelect";
 import TableOperations from "@tis/ui/TableOperations";
-// import ButtonText from "@tis/ui/ButtonText";
-import { useMoveBack } from "@tis/hooks/useMoveBack";
+import MonthlyReportBack from "../monthlyReport/MonthlyReportBack";
 
 function MonthT1TableOperation() {
-  const moveBack = useMoveBack();
-
   return (
     <>
       <TableOperations>
@@ -24,7 +21,7 @@ function MonthT1TableOperation() {
         />
         <MonthSelect />
         <YearSelect></YearSelect>
-        {/* <ButtonText onClick={moveBack}>&larr; Изађи</ButtonText> */}
+        <MonthlyReportBack />
       </TableOperations>
     </>
   );

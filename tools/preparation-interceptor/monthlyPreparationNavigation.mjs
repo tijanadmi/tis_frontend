@@ -1045,7 +1045,8 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
       })()`), true);
       control.reportRequests = [];
       await open("/mesecni/t1?month=7&year=2099&komisija=4");
-      await wait("document.body.textContent.includes('DV: 00:00')", "DV zero correction");
+      await wait("[...document.querySelectorAll('[role=table] section [role=row] span')].some(e => e.textContent === '00:00')", "DV zero correction");
+      assert.equal(await evaluate("document.body.textContent.includes('DV: 00:00') || [...document.querySelectorAll('[role=table] section [role=row] span')].some(e => e.textContent === '01:00')"), false);
       assert.equal(await evaluate("document.querySelector('[data-duration-state]') === null && !document.body.textContent.includes('Укупно трајање ставки')"), true);
       assert.equal(control.reportRequests.filter(r => r.tipd === 1 && r.komisija === "4" && r.start === "01.07.2099").length, 1);
       const calls = control.reportRequests.length;
@@ -1057,6 +1058,8 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
       assert.ok(control.reportRequests.some(r => r.fup === "TR"));
       await open("/mesecni/t2?month=7&year=2099&komisija=3");
       await wait("document.body.textContent.includes('Uključeno')", "VN effective type");
+      await wait("[...document.querySelectorAll('[role=table] section [role=row] span')].some(e => e.textContent === '02:30')", "VN effective duration");
+      assert.equal(await evaluate("document.body.textContent.includes('VN: 02:30') || [...document.querySelectorAll('[role=table] section [role=row] span')].some(e => e.textContent === '01:00')"), false);
       assert.equal(await evaluate("document.querySelector('[data-duration-state]') === null"), true);
       await open("/mesecni/t3?month=7&year=2099&komisija=0");
       await wait("document.body.textContent.includes('Ни један месечни Т3')", "empty T3");
@@ -1089,6 +1092,7 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
       control.reportRequests = [];
       await open("/mesecni/t1?month=7&year=2099&komisija=0&testPaged=1&page=1");
       await ready('[role=table] footer button:not(:disabled)');
+      assert.equal(await evaluate("document.body.textContent.includes('Почетак') && !document.body.textContent.includes('Почетна')"), true);
       await wait("document.querySelectorAll('[role=table] section [role=row]').length === 5", "first page physical rows");
       assert.equal(await evaluate("document.querySelectorAll('[data-report-event-description]').length"), 0);
       assert.ok(control.reportRequests.some(r => r.path === "/mesecnip" && r.page === "2"));
@@ -1102,6 +1106,33 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
       assert.equal(await evaluate("document.querySelectorAll('[data-report-event-description]').length"), 0);
     } finally {
       delete control.groupedReportData;
+    }
+  });
+  await scenario("Monthly report back preserves current context and all commissions shows originals", async () => {
+    control.unionReportData = true;
+    try {
+      await open("/?month=7&year=2099&komisija=0");
+      await wait("document.body.textContent.includes('Original A') && document.body.textContent.includes('Original B')", "original chart types");
+      assert.equal(await evaluate("document.body.textContent.includes('Corrected') || document.body.textContent.includes('Not selected')"), false);
+      for (const point of [1, 2, 3, 4]) {
+        await open(`/mesecni/t${point}?month=7&year=2099&komisija=0`);
+        const back = "[...document.querySelectorAll('a')].find(a=>a.textContent.trim()==='Назад')";
+        await wait("Boolean(" + back + ")", "Назад link");
+        if (point <= 3) {
+          await wait("document.querySelectorAll('[role=table] section [role=row]').length === 2", "two physical rows, each once");
+          assert.equal(await evaluate("document.body.textContent.includes('Почетак') && !document.body.textContent.includes('Почетна')"), true);
+          assert.equal(await evaluate("document.body.textContent.includes('Original A') && document.body.textContent.includes('Original B')"), true);
+          assert.equal(await evaluate("document.body.textContent.includes('01:20') && document.body.textContent.includes('02:10') && !document.body.textContent.includes('Corrected')"), true);
+        }
+        // Use the live detail selection, even after a period change.
+        await go(`/mesecni/t${point}?month=6&year=2020&komisija=3`);
+        await wait(`new URL((${back}).href).searchParams.get('month') === '6'`, "updated back link");
+        await evaluate(back + ".click()");
+        await wait("location.pathname === " + JSON.stringify(base) + " || location.pathname === " + JSON.stringify(base + "/"), "monthly dashboard");
+        assert.equal(await evaluate("new URLSearchParams(location.search).get('month') === '6' && new URLSearchParams(location.search).get('year') === '2020' && new URLSearchParams(location.search).get('komisija') === '3'"), true);
+      }
+    } finally {
+      delete control.unionReportData;
     }
   });
   await scenario("91.8.C history tabs, paging, complete values and read-only access", async () => {
