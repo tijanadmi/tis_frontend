@@ -1165,6 +1165,36 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
           if (size.width === 1440) await screenshot("dashboard-" + (dark ? "dark" : "light"));
         }
       }
+      // All three dashboard pages use the same compact PGI presentation.
+      for (const route of ["/dnevni", "/pogonski"]) {
+        await open(route + "?day=05.07.2026&mrcId=1");
+        await wait("document.body.textContent.includes('APU Uspešno') && document.body.textContent.includes('Ispad')", "daily/operational chart data");
+        await ready('main select');
+        for (const size of sizes) {
+          await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
+          for (const dark of [false, true]) {
+            await theme(dark);
+            const dashboard = await evaluate(`(() => {
+              const main = document.querySelector('main');
+              const title = main.querySelector('h1');
+              const chart = main.querySelector('.recharts-wrapper');
+              const details = [...main.querySelectorAll('a')].filter(a => a.textContent.trim() === 'Детаљи');
+              return { overflow: main.scrollWidth > main.clientWidth + 2,
+                titleSize: parseFloat(getComputedStyle(title).fontSize),
+                chartHeight: chart.getBoundingClientRect().height,
+                detailCount: details.length,
+                controlSize: parseFloat(getComputedStyle(main.querySelector('select')).fontSize),
+                dateSize: parseFloat(getComputedStyle(main.querySelector('input[type=date]')).fontSize) };
+            })()`);
+            assert.equal(dashboard.overflow, false, JSON.stringify({ route, size, dark, dashboard }));
+            assert.ok(dashboard.titleSize <= 20);
+            assert.equal(dashboard.chartHeight, 220);
+            assert.equal(dashboard.detailCount, 4);
+            assert.equal(dashboard.controlSize, dashboard.dateSize);
+            if (size.width === 1440) await screenshot(route.slice(1) + "-" + (dark ? "dark" : "light"));
+          }
+        }
+      }
       for (const point of [1, 2, 3, 4]) {
         for (const paged of [false, true]) {
           await open(`/mesecni/t${point}?month=7&year=2099&komisija=0${paged ? "&testPaged=1&page=1" : ""}`);
@@ -1176,7 +1206,7 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
               const result = await evaluate(`(() => {
                 const table = document.querySelector('[data-monthly-report-table] [role=table]');
                 const head = table.querySelector('header');
-                const rows = [...table.querySelectorAll('section [role=row]')];
+                const rows = [...table.querySelectorAll(':scope > section > [role=row]')];
                 const css = getComputedStyle(head);
                 const aligned = rows.every(row => {
                   const rowCSS = getComputedStyle(row);
@@ -1190,13 +1220,28 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
                 });
                 const back = [...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Назад').getBoundingClientRect();
                 const title = document.querySelector('main h1').getBoundingClientRect();
-                return { aligned, columns: head.children.length, back: back.bottom <= title.top && Math.abs(back.left-title.left) < 1,
+                const descriptions = [...table.querySelectorAll('[data-report-event-description]')];
+                const first = descriptions[0];
+                const descStyle = getComputedStyle(first);
+                const rowStyle = getComputedStyle(rows[0].querySelector('span'));
+                return { aligned, columns: head.children.length,
+                  rowFont: parseFloat(rowStyle.fontSize),
+                  descFont: parseFloat(descStyle.fontSize),
+                  descLine: parseFloat(descStyle.lineHeight),
+                  separator: parseFloat(descStyle.borderBottomWidth),
+                  descriptions: descriptions.length,
+                  back: back.bottom <= title.top && Math.abs(back.left-title.left) < 1,
                   overflow: document.querySelector('main').scrollWidth > document.querySelector('main').clientWidth + 2 };
               })()`);
               assert.equal(result.aligned, true, JSON.stringify({ point, paged, size, dark, result }));
               assert.equal(result.columns, [9, 9, 10, 4][point-1]);
               assert.equal(result.back, true);
               assert.equal(result.overflow, false);
+              assert.equal(result.rowFont, 16);
+              assert.equal(result.descFont, 16);
+              assert.ok(result.descLine >= 24);
+              assert.ok(result.separator >= 2);
+              assert.equal(result.descriptions, point === 4 ? (paged ? 5 : 6) : (paged ? 2 : 3));
               if (!paged && (size.width === 1440 || point === 2 && dark)) {
                 await screenshot(`t${point}-${size.width}-${dark ? "dark" : "light"}`);
               }

@@ -15,19 +15,6 @@ const StackedH = styled.div`
   gap: 0.2rem;
 `;
 
-const Opis = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  color: var(--color-grey-500);
-  font-size: 1.2rem;
-  margin: 0;
-  padding-inline: .75rem;
-  overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--color-grey-300); /* Dodaje crtu ispod */
-  padding-bottom: 4px; /* Razmak između teksta i crte */
-`;
-
 function MonthT4Table() {
   const { dogadjaji, isLoading, count } = useListMonthT4();
 
@@ -62,9 +49,8 @@ function MonthT4Table() {
           //
           render={(pk) => (
             <Fragment key={pk.id}>
-              <span></span>
               <MonthT4Row key={pk.id} pk={pk} />
-              <Opis>{pk.tekst}</Opis>
+              <div data-report-event-description>{pk.tekst}</div>
             </Fragment>
           )}
         />

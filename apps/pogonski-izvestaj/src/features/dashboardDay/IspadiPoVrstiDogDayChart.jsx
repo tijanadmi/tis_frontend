@@ -1,4 +1,5 @@
-import styled from "styled-components";
+import { reportTypeColor } from "../monthlyReport/reportValues";
+import { ChartBox, ChartContent, LegendList, LegendItem } from "../dashboard/DashboardStyles";
 import PropTypes from "prop-types";
 import Heading from "@tis/ui/Heading";
 import {
@@ -10,186 +11,11 @@ import {
 } from "recharts";
 import { useDarkMode } from "@tis/ui/context/DarkModeContext";
 
-const ChartBox = styled.div`
-  /* Box */
-  background-color: var(--color-grey-0);
-  border: 1px solid var(--color-grey-100);
-  border-radius: var(--border-radius-md);
-
-  padding: 2.4rem 3.2rem;
-  grid-column: 3 / span 2;
-
-  & > *:first-child {
-    margin-bottom: 1.6rem;
-  }
-
-  & .recharts-pie-label-text {
-    font-weight: 600;
-  }
-`;
-
-const ChartContent = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  align-items: center;
-  gap: 1.6rem 2.4rem;
-  min-width: 0;
-`;
-
-const LegendList = styled.ul`
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  align-content: center;
-  gap: 0.8rem 1.6rem;
-  min-width: 0;
-`;
-
-const LegendItem = styled.li`
-  display: flex;
-  align-items: flex-start;
-  gap: 0.8rem;
-  min-width: 0;
-  color: ${(props) => props.$color};
-  font-size: 1.4rem;
-  line-height: 1.35;
-
-  &::before {
-    content: "";
-    width: 1.2rem;
-    height: 1.2rem;
-    flex: 0 0 1.2rem;
-    margin-top: 0.35rem;
-    border-radius: 50%;
-    background-color: ${(props) => props.$color};
-  }
-
-  span { overflow-wrap: anywhere; }
-`;
-
-const startDataLight = [
-  {
-    duration: "APU Uspešno",
-    value: 0,
-    color: "#84cc16",
-  },
-  {
-    duration: "Prol. kvar",
-    value: 0,
-    color: "#f97316",
-  },
-  {
-    duration: "Uzas .kvar",
-    value: 0,
-    color: "#eab308",
-  },
-  {
-    duration: "Ispad",
-    value: 0,
-    color: "#ef4444",
-  },
-  {
-    duration: "Isp. pod  rukom",
-    value: 0,
-    color: "#22c55e",
-  },
-  {
-    duration: "APU Neuspešno",
-    value: 0,
-    color: "#14b8a6",
-  },
-  {
-    duration: "Smetnja",
-    value: 0,
-    color: "#0ea5e9",
-  },
-  {
-    duration: "Potencijalni kvar",
-    value: 0,
-    color: "#06b6d4",
-  },
-  {
-    duration: "Konzum u mraku",
-    value: 0,
-    color: "#3b82f6",
-  },
-  {
-    duration: "Traj. kvar",
-    value: 0,
-    color: "#a855f7",
-  },
-  {
-    duration: "Ostalo",
-    value: 0,
-    color: "#06b6d4",
-  },
-  {
-    duration: "Prekid isporuke",
-    value: 0,
-    color: "#facc15",
-  },
-];
-
-const startDataDark = [
-  {
-    duration: "APU Uspešno",
-    value: 0,
-    color: "#4d7c0f",
-  },
-  {
-    duration: "Prol. kvar",
-    value: 0,
-    color: "#c2410c",
-  },
-  {
-    duration: "Uzas .kvar",
-    value: 0,
-    color: "#a16207",
-  },
-  {
-    duration: "Ispad",
-    value: 0,
-    color: "#b91c1c",
-  },
-  {
-    duration: "Isp. pod  rukom",
-    value: 0,
-    color: "#15803d",
-  },
-  {
-    duration: "APU Neuspešno",
-    value: 0,
-    color: "#0f766e",
-  },
-  {
-    duration: "Smetnja",
-    value: 0,
-    color: "#0369a1",
-  },
-  {
-    duration: "Potencijalni kvar",
-    value: 0,
-    color: "#0e7490",
-  },
-  {
-    duration: "Konzum u mraku",
-    value: 0,
-    color: "#1d4ed8",
-  },
-  {
-    duration: "Traj. kvar",
-    value: 0,
-    color: "#7e22ce",
-  },
-  {
-    duration: "Ostalo",
-    value: 0,
-    color: "#0e7490",
-  },
-  {
-    duration: "Prekid isporuke",
-    value: 0,
-    color: "#ca8a04",
-  },
+const categories = [
+  ["1", "APU Uspešno"], ["3", "Prol. kvar"], ["4", "Uzas .kvar"],
+  ["47", "Ispad"], ["48", "Isp. pod  rukom"], ["49", "APU Neuspešno"],
+  ["50", "Smetnja"], ["79", "Potencijalni kvar"], ["84", "Konzum u mraku"],
+  ["10", "Traj. kvar"], ["9", "Ostalo"], ["87", "Prekid isporuke"],
 ];
 
 
@@ -226,7 +52,9 @@ function prepareData(startData, dogadjaji) {
 
 function IspadiPoVrstiDogDayChart({ dogadjaji }) {
   const { isDarkMode } = useDarkMode();
-  const startData = isDarkMode ? startDataDark : startDataLight;
+  const startData = categories.map(([id, duration]) => ({
+    duration, value: 0, color: reportTypeColor(id, isDarkMode),
+  }));
   const data = prepareData(startData, dogadjaji);
   const broj = dogadjaji.length;
   const hasDog = broj !== 0;
@@ -237,7 +65,7 @@ function IspadiPoVrstiDogDayChart({ dogadjaji }) {
     <ChartBox>
       <Heading as="h2">Испади/кварови по врсти догађаја</Heading>
       <ChartContent>
-        <ResponsiveContainer width="100%" height={240}>
+        <ResponsiveContainer width="100%" height={220}>
           <PieChart>
             <Pie
               data={data}

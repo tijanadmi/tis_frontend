@@ -1,6 +1,6 @@
-﻿import DaySelect from "@tis/ui/DaySelect";
+import DaySelect from "@tis/ui/DaySelect";
 import MrcSelect from "../lovs/MrcSelect";
-import TableOperations from "@tis/ui/TableOperations";
+import { ReportControls as TableOperations } from "../monthlyReport/MonthlyReportLayout";
 
 function DashboardDayOperation() {
   return (

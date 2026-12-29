@@ -1,4 +1,4 @@
-import styled from "styled-components";
+import { ActivityItem } from "./DashboardStyles";
 import { Link, useSearchParams } from "react-router-dom";
 import { monthlyReportCommission } from "../../services/monthlyReportCommission";
 import PropTypes from "prop-types";
@@ -10,46 +10,6 @@ import { useUser } from "@tis/auth/useUser";
 
 import { openPiMmPdfReport } from "../../services/apiReports";
 import { getMonthStartEnd } from "@tis/utils/helpers";
-
-const StyledTodayItem = styled.li`
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 3.5rem auto auto;
-  gap: .6rem;
-  align-items: center;
-
-  font-size: 1.25rem;
-  padding: .45rem 0;
-  border-bottom: 1px solid var(--color-grey-100);
-
-  &:first-child {
-    border-top: 1px solid var(--color-grey-100);
-  }
-
-  & button, & a { font-size: 1.2rem; padding: .3rem .6rem; }
-  & > :first-child { overflow-wrap: anywhere; white-space: normal; }
-  @media (max-width: 560px) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0.8rem 1.2rem;
-    padding: .6rem 0;
-
-    & > :nth-child(1) {
-      justify-self: start;
-      max-width: 100%;
-    }
-
-    & > :nth-child(2) {
-      justify-self: end;
-    }
-
-    & > :nth-child(3),
-    & > :nth-child(4) {
-      width: 100%;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-  }
-`;
 
 function MMItem({ naziv, tacka, year, month }) {
   const [searchParams] = useSearchParams();
@@ -76,7 +36,7 @@ function MMItem({ naziv, tacka, year, month }) {
 
 
   return (
-    <StyledTodayItem>
+    <ActivityItem>
       {/* <Guest>{naziv}</Guest> */}
       {naziv === "t1" && <Tag type="red">Испади/кварови</Tag>}
       {naziv === "t2" && <Tag type="blue">Искључења/Укључења</Tag>}
@@ -99,7 +59,7 @@ function MMItem({ naziv, tacka, year, month }) {
       >
         📄 PDF
       </Button>
-    </StyledTodayItem>
+    </ActivityItem>
   );
 }
 

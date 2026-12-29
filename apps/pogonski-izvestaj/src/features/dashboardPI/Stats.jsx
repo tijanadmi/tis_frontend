@@ -13,7 +13,7 @@ import {
 } from "react-icons/md";
 
 import PropTypes from "prop-types";
-import Stat from "./Stat";
+import Stat from "../dashboard/Stat";
 // import { formatCurrency } from "@tis/utils/helpers";
 
 function Stats({ t1, t2, t3, t4 }) {

@@ -30,11 +30,32 @@ test("chart counts every physical row by effective ID, including duplicate names
     { effective_vrpd: "999", effective_naziv_vrpd: null },
     { effective_vrpd: null, effective_naziv_vrpd: null },
   ];
-  const data = reportTypeChartData(rows, ["red", "blue"]);
+  const data = reportTypeChartData(rows);
   assert.equal(data.length,4);
   assert.equal(data.reduce((sum,row)=>sum+row.value,0),5);
   assert.equal(data.find(row=>row.key==="999").duration,"Шифра 999");
-  assert.deepEqual(reportTypeChartData([...rows].reverse(),["red","blue"]),data);
+  assert.deepEqual(reportTypeChartData([...rows].reverse()), data);
+});
+
+test("effective event codes retain semantic palette in either theme and independently of ordering", () => {
+  const expected = {
+    "1": ["#84cc16", "#4d7c0f"], "3": ["#f97316", "#c2410c"],
+    "4": ["#eab308", "#a16207"], "47": ["#ef4444", "#b91c1c"],
+    "48": ["#f87171", "#dc2626"], "49": ["#14b8a6", "#0f766e"],
+    "50": ["#0ea5e9", "#0369a1"], "79": ["#06b6d4", "#0e7490"],
+    "84": ["#3b82f6", "#1d4ed8"], "10": ["#a855f7", "#7e22ce"],
+    "9": ["#06b6d4", "#0e7490"], "87": ["#facc15", "#ca8a04"],
+  };
+  const rows = Object.keys(expected).map(id => ({ vrpd: "12", effective_vrpd: id }));
+  for (const dark of [false, true]) {
+    const result = reportTypeChartData([...rows, { effective_vrpd: "999" }], dark);
+    for (const row of result) {
+      if (expected[row.key]) assert.equal(row.color, expected[row.key][Number(dark)]);
+      assert.equal(row.color, reportTypeChartData([{ effective_vrpd: row.key }], dark)[0].color);
+    }
+    assert.equal(result.length, 13);
+    assert.deepEqual(reportTypeChartData([...rows].reverse(), dark), result.filter(row => row.key !== "999"));
+  }
 });
 
 test("2099 is selectable only when the explicit development flag is enabled", () => {

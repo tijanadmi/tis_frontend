@@ -1,4 +1,4 @@
-﻿import styled from "styled-components";
+import { DashboardGrid } from "../dashboard/DashboardStyles";
 import { useT1ForDay } from "./useT1ForDay";
 import { useT2ForDay } from "./useT2ForDay";
 import { useT3ForDay } from "./useT3ForDay";
@@ -12,22 +12,6 @@ import DDActivity from "./DDActivity";
 // import TodayActivity from "../check-in-out/TodayActivity";
 
 // import { useRooms } from "../rooms/useRooms";
-
-const StyledDashboardLayout = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1fr;
-  grid-template-rows: auto auto auto;
-  gap: 2.4rem;
-
-  @media (max-width: 768px) {
-    grid-template-columns: minmax(0, 1fr);
-
-    & > * {
-      grid-column: 1 / -1;
-      min-width: 0;
-    }
-  }
-`;
 
 function DashboardDayLayout() {
   // const { reservations, isLoading: isLoading1 } = useRecentBookings();
@@ -49,7 +33,7 @@ function DashboardDayLayout() {
 
   // console.log(confirmedStays);
   return (
-    <StyledDashboardLayout>
+    <DashboardGrid>
       <Stats t1={count1} t2={count2} t3={count3} t4={count4} />
       {/* <TodayActivity /> */}
       <DDActivity
@@ -62,7 +46,7 @@ function DashboardDayLayout() {
       />
       <IspadiPoVrstiDogDayChart dogadjaji={dogadjaji} />
       {/* <IspadiPoDanimaChart dogadjaji={dogadjaji} year={year} month={month} /> */}
-    </StyledDashboardLayout>
+    </DashboardGrid>
   );
 }
 

@@ -40,7 +40,7 @@ export const ReportControls = styled(TableOperations)`
   font-size: 1.25rem;
 
   & > div { flex-wrap: wrap; gap: .3rem; padding: .25rem; max-width: 100%; }
-  select, button, a {
+  select, input, button, a {
     font-size: 1.25rem;
     line-height: 1.35;
     padding: .25rem .5rem;

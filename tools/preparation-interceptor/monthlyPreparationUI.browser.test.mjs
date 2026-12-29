@@ -230,17 +230,23 @@ async function runPage(t, navigation, production = false) {
           return json({ idOperacije: "12345678-1234-1234-1234-123456789abc",
             izmenjenoDogadjaja: 0, izmenjenoStavki: 1, izmenjenoPolja: 1 });
         }
+        if (control.layoutReportData && path === "/mrc") {
+          return json([{ id: 1, name_cir: "РДЦ – демонстрација" }]);
+        }
+        if (control.layoutReportData && ["/dnevni", "/dnevnip", "/dnevnit4p", "/pogonski", "/pogonskip", "/pogonskit4"].includes(path)) {
+          return json({ total: 2, dogadjaji: [{ vrpd: "1" }, { vrpd: "47" }] });
+        }
         if (["/mesecni", "/mesecnip", "/mesecnit4", "/mesecnit4p"].includes(path)) {
           (control.reportRequests ??= []).push({ path, komisija: url.searchParams.get("komisija"), tipd, start: url.searchParams.get("start_date"), fup: url.searchParams.get("fup"), page: url.searchParams.get("page_id") });
           if (control.layoutReportData) {
             const t4 = path.startsWith("/mesecnit4");
             const rows = Array.from({ length: 6 }, (_, index) => ({
               id: index + 1, id_pi_dd: String(9001 + index), tipd: String(tipd),
-              id1: String(10001 + index), id2: "100", datizv: "05.07.2099",
+              id1: String(10001 + (t4 ? index : Math.floor(index / 2))), id2: "100", datizv: "05.07.2099",
               datizv_full: "2099-07-05T08:12:01", vrepoc: "05.07.2099 08:12",
               vrezav: "05.07.2099 12:36", trajnje: "04:24", traj_raw: "04:24",
-              effective_traj: "04:24", vrpd: "1", effective_vrpd: "1",
-              effective_naziv_vrpd: "Демонстрациона врста догађаја",
+              effective_traj: "04:24", vrpd: "1", effective_vrpd: index % 2 ? "47" : "1",
+              effective_naziv_vrpd: index % 2 ? "Ispad" : "Демонстрациона врста догађаја",
               ob_sif: "DEMO-110", naz_ob: "Демонстрациони објекат са дужим називом",
               polje_trafo: "ДВ страна 110 kV — демонстрационо поље",
               weather_conditions: "Падавине", uzrok: "Технички узрок / Контрола",
