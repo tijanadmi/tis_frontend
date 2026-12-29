@@ -41,6 +41,11 @@ async function runPage(t, navigation, production = false) {
     name: "monthly-preparation-test-api",
     enforce: "pre",
     transform(code, id) {
+      if (navigation && id.endsWith("/src/pages/MonthT1.jsx")) {
+        // Exercise the existing paginated variant through the same real table and hook.
+        return 'import PagedMonthT1 from "../features/monthT1/MonthT1Table1";\n' +
+          code.replace("<MonthT1Table />", '{new URLSearchParams(location.search).has("testPaged") ? <PagedMonthT1 /> : <MonthT1Table />}');
+      }
       if (navigation && id.endsWith("/src/App.jsx")) {
         // Exercise the shared layout without PGI callbacks in a separate document.
         return code.replace("const content = (confirmedUser)", 'if (location.search === "?shared") return <ProtectedRoute><WorkspaceLayout navigation={navigation} /></ProtectedRoute>; const content = (confirmedUser)').replace("const client = useQueryClient();", "const client = useQueryClient(); window.testClient = client;") +
@@ -224,7 +229,33 @@ async function runPage(t, navigation, production = false) {
             izmenjenoDogadjaja: 0, izmenjenoStavki: 1, izmenjenoPolja: 1 });
         }
         if (["/mesecni", "/mesecnip", "/mesecnit4", "/mesecnit4p"].includes(path)) {
-          (control.reportRequests ??= []).push({ path, komisija: url.searchParams.get("komisija"), tipd, start: url.searchParams.get("start_date"), fup: url.searchParams.get("fup") });
+          (control.reportRequests ??= []).push({ path, komisija: url.searchParams.get("komisija"), tipd, start: url.searchParams.get("start_date"), fup: url.searchParams.get("fup"), page: url.searchParams.get("page_id") });
+          if (control.groupedReportData && path === "/mesecnip") {
+            const rows = Array.from({ length: 7 }, (_, index) => ({
+              id: index + 1, id_pi_dd: String(1001 + index), tipd: "1", id1: index < 6 ? "91" : "92",
+              id2: String(index + 1), datizv_full: "2099-07-05T08:12:01", datizv: "05.07.2099",
+              trajnje: "01:00", effective_vrpd: "1", effective_naziv_vrpd: "Nova vrsta",
+              description: index < 6 ? "Duga grupa" : "Zasebna grupa",
+            }));
+            const page = Number(url.searchParams.get("page_id"));
+            const size = Number(url.searchParams.get("page_size"));
+            return json({ total: rows.length, dogadjaji: rows.slice((page - 1) * size, page * size) });
+          }
+          if (control.groupedReportData && path === "/mesecni") {
+            const row = (id, stamp, id1) => ({
+              id, id_pi_dd: String(1000 + id), tipd: String(tipd), id1, id2: String(id),
+              datizv: "05.07.2099", datizv_full: stamp, vrepoc: "08:00", vrezav: "09:00",
+              trajnje: "01:00", traj_raw: "01:00", effective_vrpd: "1",
+              effective_naziv_vrpd: "Nova vrsta", description: "Zajednički tekst",
+            });
+            const rows = [
+              row(1, "2099-07-05T08:12:01", "91"),
+              row(2, "2099-07-05T08:12:01", "91"),
+              row(3, "2099-07-05T09:12:01", "91"),
+              row(4, "2099-07-05T09:12:01", "92"),
+            ];
+            return json({ total: rows.length, dogadjaji: rows });
+          }
           if (control.commissionReportData && path === "/mesecni") {
             const code = url.searchParams.get("komisija");
             const filter = url.searchParams.get("fup");

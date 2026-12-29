@@ -1065,6 +1065,45 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
       delete control.commissionReportData;
     }
   });
+  await scenario("Monthly report groups physical rows by full event key", async () => {
+    control.groupedReportData = true;
+    try {
+      for (const point of [1, 2, 3]) {
+        await open(`/mesecni/t${point}?month=7&year=2099&komisija=0`);
+        await wait("document.querySelectorAll('[data-report-event-description]').length === 3", "three distinct event descriptions");
+        const layout = await evaluate(`(() => {
+          const body = document.querySelector('[role=table] section');
+          const children = [...body.children];
+          return {
+            order: children.map(e => e.hasAttribute('data-report-event-description') ? 'text' : e.firstElementChild.textContent),
+            descriptions: children.filter(e => e.hasAttribute('data-report-event-description')).map(e => e.textContent),
+            fullWidth: children.filter(e => e.hasAttribute('data-report-event-description')).every(e =>
+              Math.abs(e.getBoundingClientRect().right - body.getBoundingClientRect().right) < 1 &&
+              e.getBoundingClientRect().width >= body.getBoundingClientRect().width - 21),
+          };
+        })()`);
+        assert.deepEqual(layout.order, ["1", "2", "text", "3", "text", "4", "text"]);
+        assert.deepEqual(layout.descriptions, Array(3).fill("Zajednički tekst"));
+        assert.equal(layout.fullWidth, true);
+      }
+      control.reportRequests = [];
+      await open("/mesecni/t1?month=7&year=2099&komisija=0&testPaged=1&page=1");
+      await ready('[role=table] footer button:not(:disabled)');
+      await wait("document.querySelectorAll('[role=table] section [role=row]').length === 5", "first page physical rows");
+      assert.equal(await evaluate("document.querySelectorAll('[data-report-event-description]').length"), 0);
+      assert.ok(control.reportRequests.some(r => r.path === "/mesecnip" && r.page === "2"));
+      assert.ok(control.reportRequests.every(r => r.path === "/mesecnip"));
+      await choose("Следећа");
+      await wait("document.querySelectorAll('[data-report-event-description]').length === 2", "last items on second page");
+      assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-report-event-description]')].map(e=>e.textContent)"), ["Duga grupa", "Zasebna grupa"]);
+      assert.equal(await evaluate("document.querySelectorAll('[role=table] section [role=row]').length"), 2);
+      await choose("Претходна");
+      await wait("document.querySelectorAll('[role=table] section [role=row]').length === 5", "return to first page");
+      assert.equal(await evaluate("document.querySelectorAll('[data-report-event-description]').length"), 0);
+    } finally {
+      delete control.groupedReportData;
+    }
+  });
   await scenario("91.8.C history tabs, paging, complete values and read-only access", async () => {
     await open();
     reset();

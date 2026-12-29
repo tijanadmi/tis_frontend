@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import MonthlyReportTableBody from "../monthlyReport/MonthlyReportTableBody";
 import styled from "styled-components";
 import MonthT2Row from "./MonthT2Row";
 import Table from "@tis/ui/Table";
@@ -17,19 +17,8 @@ const StackedH = styled.div`
   font-size: 1.2rem;
 `;
 
-const Opis = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  color: var(--color-grey-500);
-  font-size: 1.2rem;
-  margin-left: 20px; /* Dodaje levi margin */
-  border-bottom: 1px solid var(--color-grey-300); /* Dodaje crtu ispod */
-  padding-bottom: 4px; /* Razmak između teksta i crte */
-`;
-
 function MonthT2Table() {
-  const { dogadjaji, isLoading, count, commission, error } = useListMonthT2();
+  const { dogadjaji, nextRow, isLoading, count, commission, error } = useListMonthT2();
   // const [searchParams] = useSearchParams();
 
   if (isLoading) return <Spinner />;
@@ -95,17 +84,7 @@ function MonthT2Table() {
           </StackedH>
         </Table.Header>
 
-        <Table.Body
-          data={dogadjaji}
-          //
-          render={(pk) => (
-            <Fragment key={pk.id_pi_dd}>
-              <span></span>
-              <MonthT2Row key={pk.id_pi_dd} pk={pk} commission={commission} />
-              <Opis>{pk.description}</Opis>
-            </Fragment>
-          )}
-        />
+        <MonthlyReportTableBody rows={dogadjaji} nextRow={nextRow} Row={MonthT2Row} commission={commission} />
 
         {/* <Table.Footer>
           <Pagination count={count} />
