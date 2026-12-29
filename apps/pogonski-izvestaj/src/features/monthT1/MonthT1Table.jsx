@@ -1,4 +1,3 @@
-import MonthlyReportDurationTotal from "../monthlyReport/MonthlyReportDurationTotal";
 import { Fragment } from "react";
 import styled from "styled-components";
 import MonthT1Row from "./MonthT1Row";
@@ -32,14 +31,14 @@ const Opis = styled.div`
 `;
 
 function MonthT1Table() {
-  const { dogadjaji, isLoading, count, durationTotal, commission, error } = useListMonthT1();
+  const { dogadjaji, isLoading, count, commission, error } = useListMonthT1();
   const [searchParams] = useSearchParams();
 
   if (isLoading) return <Spinner />;
   // console.log("Mesecni T1:", dogadjaji);
   // console.log('count:', count);
   if (error) return <p role="alert">Грешка при учитавању извештаја.</p>;
-  if (count === 0) return <><MonthlyReportDurationTotal total={durationTotal} /><Empty resourceName="месечни Т1" /></>;
+  if (count === 0) return <Empty resourceName="месечни Т1" />;
 
   const month = Number(searchParams.get("month"));
   const year = Number(searchParams.get("year"));
@@ -61,7 +60,6 @@ function MonthT1Table() {
 
   return (
     <Menus>
-      <MonthlyReportDurationTotal total={durationTotal} />
       <Table columns="0.4fr 0.4fr 0.4fr 1.6fr 1fr 2.5fr 2.5fr 1.2fr 1.2fr">
         <Table.Header>
           {/* <StackedH>

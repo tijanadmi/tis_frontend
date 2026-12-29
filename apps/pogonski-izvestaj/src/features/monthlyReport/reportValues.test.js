@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { reportEventType, reportDuration, reportDurationText, reportYear, reportTypeChartData } from "./reportValues.js";
+import { reportEventType, reportDuration, reportYear, reportTypeChartData } from "./reportValues.js";
 
 test("effective type preserves unknown IDs and never borrows the original name", () => {
   assert.deepEqual(reportEventType({ vrpd: "1", naziv_vrpd: "Original", effective_vrpd: "22", effective_naziv_vrpd: null }), { id: "22", name: "Шифра 22" });
@@ -14,14 +14,6 @@ test("VN and DV use raw original and preserve zero correction while other commis
   assert.equal(reportDuration(row, "4").correction, "DV: 00:00");
   assert.deepEqual(reportDuration(row, "2"), { original: "1:02:00", correction: null });
   assert.deepEqual(reportDuration({ traj_raw: null, traj_correction: null }, "4"), { original: "", correction: null });
-});
-
-test("duration units and null are distinct", () => {
-  assert.equal(reportDurationText(1440, "MINUTES"), "24:00");
-  assert.equal(reportDurationText(1797, "MINUTES"), "29:57");
-  assert.equal(reportDurationText(74, "HOURS"), "03:02");
-  assert.equal(reportDurationText(0, "MINUTES"), "00:00");
-  assert.equal(reportDurationText(null, "HOURS"), "—");
 });
 
 test("chart counts every physical row by effective ID, including duplicate names and missing IDs", () => {

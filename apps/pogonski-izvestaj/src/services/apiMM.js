@@ -53,7 +53,6 @@ export async function getT1ForMonth(month, year, commission = "0") {
     // Vratite rezultat kao objekat
     return {
       data: dogadjaji,
-      durationTotal: jsonResponse.duration_total ?? null,
       count: total, // Osiguranje da je broj
     };
   } catch (error) {
@@ -179,7 +178,6 @@ export async function getT1ForMonthFilter(month, year, filter, commission = "0")
     // Vratite rezultat kao objekat
     return {
       data: dogadjaji,
-      durationTotal: jsonResponse.duration_total ?? null,
       count: total, // Osiguranje da je broj
     };
   } catch (error) {
@@ -304,7 +302,6 @@ export async function getT2ForMonthFilter(month, year, filter, commission = "0")
     // Vratite rezultat kao objekat
     return {
       data: dogadjaji,
-      durationTotal: jsonResponse.duration_total ?? null,
       count: total, // Osiguranje da je broj
     };
   } catch (error) {
@@ -429,7 +426,6 @@ export async function getT3ForMonthFilter(month, year, filter, commission = "0")
     // Vratite rezultat kao objekat
     return {
       data: dogadjaji,
-      durationTotal: jsonResponse.duration_total ?? null,
       count: total, // Osiguranje da je broj
     };
   } catch (error) {

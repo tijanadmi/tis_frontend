@@ -1,4 +1,3 @@
-import MonthlyReportDurationTotal from "../monthlyReport/MonthlyReportDurationTotal";
 import { Fragment } from "react";
 import styled from "styled-components";
 import MonthT2Row from "./MonthT2Row";
@@ -30,14 +29,14 @@ const Opis = styled.div`
 `;
 
 function MonthT2Table() {
-  const { dogadjaji, isLoading, count, durationTotal, commission, error } = useListMonthT2();
+  const { dogadjaji, isLoading, count, commission, error } = useListMonthT2();
   // const [searchParams] = useSearchParams();
 
   if (isLoading) return <Spinner />;
   // console.log("Mesecni T2:", dogadjaji);
   // console.log('count:', count);
   if (error) return <p role="alert">Грешка при учитавању извештаја.</p>;
-  if (count === 0) return <><MonthlyReportDurationTotal total={durationTotal} /><Empty resourceName="месечни Т2" /></>;
+  if (count === 0) return <Empty resourceName="месечни Т2" />;
 
   // 1) FILTER
   // const filterValue = searchParams.get("funp") || "all";
@@ -55,7 +54,6 @@ function MonthT2Table() {
 
   return (
     <Menus>
-      <MonthlyReportDurationTotal total={durationTotal} />
       <Table columns="0.3fr 0.3fr 0.3fr 1.6fr 0.7fr 2.5fr 2.5fr 1.2fr 1.2fr">
         <Table.Header>
           {/* <StackedH>

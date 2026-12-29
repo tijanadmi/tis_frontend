@@ -1030,30 +1030,37 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
     await at("/mesecni/t1");
     await check(() => control.reportRequests.filter(r => r.komisija === "4").length >= 5);
   });
-  await scenario("Monthly report effective values, totals and development year", async () => {
+  await scenario("Monthly report effective values, consistent selects and no duration summary", async () => {
     control.commissionReportData = true;
     try {
       await open("/?month=7&year=2099&komisija=4");
       await wait("document.body.textContent.includes('Nova vrsta')", "effective type legend");
       await ready('select option[value="2099"]');
+      assert.equal(await evaluate(`(() => {
+        const commission = document.querySelector('select[aria-label="Комисија"]');
+        const year = document.querySelector('select:has(option[value="2099"])');
+        const month = [...document.querySelectorAll('select')].find(s => s.options.length === 12);
+        const style = s => ["height", "padding", "borderRadius", "backgroundColor", "fontSize"].map(k => getComputedStyle(s)[k]).join("|");
+        return style(commission) === style(year) && style(commission) === style(month);
+      })()`), true);
+      control.reportRequests = [];
       await open("/mesecni/t1?month=7&year=2099&komisija=4");
-      await ready('[data-duration-state="COMPLETE"]');
       await wait("document.body.textContent.includes('DV: 00:00')", "DV zero correction");
-      assert.equal(await evaluate("document.querySelector('[data-duration-state]').textContent.includes('00:00')"), true);
-      assert.ok(control.reportRequests.some(r => r.tipd === 1 && r.komisija === "4" && r.start === "01.07.2099"));
+      assert.equal(await evaluate("document.querySelector('[data-duration-state]') === null && !document.body.textContent.includes('Укупно трајање ставки')"), true);
+      assert.equal(control.reportRequests.filter(r => r.tipd === 1 && r.komisija === "4" && r.start === "01.07.2099").length, 1);
       const calls = control.reportRequests.length;
       await go("/mesecni/t1?month=7&year=2099&komisija=4&page=2");
       await delay(300);
       assert.equal(control.reportRequests.length, calls);
       await go("/mesecni/t1?month=7&year=2099&komisija=4&funp=TR");
-      await ready('[data-duration-state="EMPTY"]');
+      await wait("document.body.textContent.includes('Ни један месечни Т1')", "empty T1 filter");
       assert.ok(control.reportRequests.some(r => r.fup === "TR"));
       await open("/mesecni/t2?month=7&year=2099&komisija=3");
-      await ready('[data-duration-state="INCOMPLETE"]');
       await wait("document.body.textContent.includes('Uključeno')", "VN effective type");
+      assert.equal(await evaluate("document.querySelector('[data-duration-state]') === null"), true);
       await open("/mesecni/t3?month=7&year=2099&komisija=0");
-      await ready('[data-duration-state="EMPTY"]');
-      assert.equal(await evaluate("document.querySelector('[data-duration-state]').textContent.includes('DD:HH')"), true);
+      await wait("document.body.textContent.includes('Ни један месечни Т3')", "empty T3");
+      assert.equal(await evaluate("document.querySelector('[data-duration-state]') === null"), true);
     } finally {
       delete control.commissionReportData;
     }

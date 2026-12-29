@@ -1,3 +1,4 @@
+import Select from "@tis/ui/Select";
 import YearSelect from "../monthlyReport/MonthlyReportYearSelect";
 import MonthSelect from "@tis/ui/MonthSelect";
 import TableOperations from "@tis/ui/TableOperations";
@@ -12,14 +13,18 @@ function DashboardOperation() {
       <TableOperations>
         <label>
           Комисија{" "}
-          <select aria-label="Комисија" value={commission} onChange={event => {
-            const next = new URLSearchParams(searchParams);
-            next.set("komisija", event.target.value);
-            next.delete("page");
-            setSearchParams(next);
-          }}>
-            {monthlyReportCommissions.map((label, id) => <option key={id} value={String(id)}>{label}</option>)}
-          </select>
+          <Select
+            aria-label="Комисија"
+            type="white"
+            options={monthlyReportCommissions.map((label, id) => ({ value: String(id), label }))}
+            value={commission}
+            onChange={event => {
+              const next = new URLSearchParams(searchParams);
+              next.set("komisija", event.target.value);
+              next.delete("page");
+              setSearchParams(next);
+            }}
+          />
         </label>
         <MonthSelect />
         <YearSelect></YearSelect>

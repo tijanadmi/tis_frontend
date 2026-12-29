@@ -17,12 +17,6 @@ export function reportDuration(row, commission) {
   };
 }
 
-export function reportDurationText(value, unit) {
-  if (!Number.isSafeInteger(value) || value < 0 || !["MINUTES", "HOURS"].includes(unit)) return "—";
-  const base = unit === "HOURS" ? 24 : 60;
-  return `${String(Math.floor(value / base)).padStart(2, "0")}:${String(value % base).padStart(2, "0")}`;
-}
-
 export function reportYear(value, allowTestYear, today = new Date()) {
   const year = Number(value);
   if (year === 2099 && allowTestYear) return year;
