@@ -1,8 +1,8 @@
 # PGI mesečna priprema — predaja projekta
 
-Stanje 25.12.2026. — završne korekcije A i priprema produkcije B, lokalni pregled.
+Stanje 30.12.2026. — mesečni izveštaji po komisijama i vizuelno ujednačavanje PGI praktično prihvaćeni, završna regresija razvojnih grana PASS. Korisnik je odobrio lokalnu integraciju i potvrdio ručni deployment; main push i Oracle produkciona migracija čekaju zasebna odobrenja. Važeće stanje i redosled su u završnom odeljku ovog dokumenta. Raniji odeljci čuvaju istoriju prethodnih faza i verifikacija.
 
-## Polazište za nastavak
+## Istorijsko polazište — 25.12.2026.
 
 - Frontend `tis_frontend` i backend `ddn_rdc` koriste granu `main`. Poslednja poslovna verifikacija je 24.12.2026. Polazište završnih korekcija je frontend `0c6d68f` i backend `c95f3fd`.
 - Poslovni workspace je `D:\react_workspace\tis_frontend` i `D:\go_workspace\ddn_rdc`. Kućni workspace je pod `E:\Tijana`.
@@ -198,3 +198,40 @@ Dijagnostika u lokalnom Chrome-u potvrdila je dva uslova presretanja fizičkog k
 Korekcija je ograničena na browser testove: zatvaranje nasleđenog DevTools panela pre provere rasporeda, hit-testing stvarne vidljive tačke postojećeg dugmeta, fizički CDP klik i ponavljanje T1 sa simuliranom geometrijom bez rezervisane širine scrollbara. Sačuvane su sve prethodne asercije, proširene proverama URL stranice i stvarnih zahteva za stranu 2 i 1. Potpuno nedostupno dugme i dalje obara test. Ukupni timeout roditeljske grupe povećan je sa 180 na 300 s zbog proširene matrice; pojedinačni rokovi čekanja i funkcionalne asercije ostaju isti. Produkcioni kod nije menjan.
 
 Završna lokalna regresija u Chrome-u: Node 96/96 PASS, Chromium 59/59 PASS i interceptor 8/8 PASS (67/67 ukupno, 238,7 s). Scenario rasporeda PASS (72 s), roditeljska grupa PASS (206,2 s). Log potvrđuje zatvaranje nasleđenog panela i klik na vidljivi deo dugmeta u simuliranom slučaju. Git diff --check PASS. Ponovna kompletna regresija na poslovnom računaru predstoji. Build nije ponavljan jer je izmena isključivo testna/dokumentaciona.
+
+
+## Završno prihvatanje komisijskih izveštaja i PGI vizuelnog standarda — 30.12.2026.
+
+Korisnik je potvrdio završnu praktičnu verifikaciju i rezultate kompletne regresije na poslovnom računaru. Faze 91.7 i 91.8 ostaju formalno završene, a mesečni izveštaj po komisijama i vizuelno ujednačavanje PGI prihvaćeni su na `feature/pgi-monthly-report-commission`. Dokumentacioni commit/push na feature granama i lokalna main integracija su odobreni; main push i produkcijsko objavljivanje ostaju zasebne aktivnosti.
+
+| Repozitorijum | Testirani feature SHA | Main SHA |
+|---|---|---|
+| ddn_rdc | `9d97e28907d75e3e54abe6564eaa205c04408b5c` | `86d41cae0b6ccf4abb08c8a16259a0608dffde1f` |
+| tis_frontend | `24081927522b63fe9623e41b189805c7a6ea09c2` | `c4822dac60422c8161664e7a18ef938b5f1e1c11` |
+
+Lokalni i udaljeni SHA sva četiri ref-a potvrđeni su 30.12.2026. Oba razvojna stabla na poslovnom računaru bila su čista. U kućnom frontend workspace-u originalni lokalni nacrt je namenski untracked.
+
+| Provera poslovnog računara | Rezultat |
+|---|---|
+| Go test svih sedam testnih paketa (TIS_ORACLE_TEST=0), build i vet | PASS |
+| Node | 96/96 PASS |
+| Interceptor | 8/8 PASS |
+| Chromium | 59/59 PASS |
+| Production build | 5/5 PASS |
+| Git diff check | PASS u oba repozitorijuma |
+
+Ponovljena Chromium regresija potvrđuje korigovani scenario dnevne paginacije iz prethodnog odeljka, uključujući izolaciju DevTools stanja, fizičke klikove, 114 kombinacija detaljnih prikaza i postojeće provere autentifikacije, zaključavanja, SAVE-a, istorije i navigacije. Prethodni WAC blokirani Go paketi sada su prošli. Ova regresija je izvršena sa isključenim Oracle opt-in-om; kompletne Oracle BEFORE/AFTER provere ostaju zasebna aktivnost.
+
+Prihvaćen je konačni prikaz T1–T4 sa izborom svih komisija, efektivnim vrstama i VN/DV trajanjem (jedna efektivna vrednost, uključujući 00:00), originalnim vrednostima za izbor 0 i grupnim tekstom vezanim za puni ključ. Backend zadržava duration_total, frontend zadržava odobreni raspored bez panela ukupnog trajanja. Ujednačeni dashboardi i detaljni mesečni, dnevni i pogonski izveštaji koriste kompaktne kontrole, odobrenu tipografiju, fiksirana zaglavlja i lokalno skrolovanje; Nazad čuva izabrani kontekst. Priprema i uputstvo 1.0 ostaju očuvani. Tracked Markdown uputstvo, HTML i PDF imaju identične Git blob vrednosti na main i feature; PDF SHA-256 je 74B2732A1762C160EF25E811B51D2AE7E9C11E6933DD9873A244B1B1C8EA9732. Originalni untracked Markdown SHA-256 ostaje 4F3F461C5450B67C09620B982C66242037C13685B344E5CA1A025CC22A6DDAC8.
+
+### Integracija i produkcijske zavisnosti
+
+Merodavan redosled i detaljan plan pripreme, spajanja, objavljivanja i rollback-a nalazi se u [MONTHLY_REPORT_COMMISSION_VIEW_PLAN.md](../../../go_workspace/ddn_rdc/docs/MONTHLY_REPORT_COMMISSION_VIEW_PLAN.md#12-plan-spajanja-i-kontrolisanog-objavljivanja). Oba main ref-a su preci razvojnih grana (fast-forward moguć). Lokalni fast-forward merge je odobren; main push i deployment zahtevaju zasebna odobrenja. Sačuvati WIP grane, originalno uputstvo i lokalne konfiguracije.
+
+Novi backend zahteva prošireni VALID PGI.PI_MM_V sa 127 kolona, uključujući novih deset kolona eksplicitno čitanih u oba list upita čak i za komisiju 0. Na EMSDB19CTEST potvrđena je parcijalna Oracle verifikacija i konkretni API rezultati. Produkcioni view sa starom projekcijom 117 kolona nije kompatibilan sa novim upitima. Potrebni su stvarni produkcijski DDL, grantovi, zavisnosti, očuvanje prvih 117 kolona i kompletni BEFORE/AFTER postcheck dokazi, kao i preostali Oracle objekti pripreme. Instalirati prošireni view i zavisnosti pre aktivacije novog backenda; pod pauziranim PGI saobraćajem uskladiti sve backend instance pa frontend. Rollback i produkcijski identitet zahtevaju zasebnu potvrdu DBA. PI_TRAJANJE i PI_T4_MM_V ostaju nepromenjeni, SLANJE_POGIZV zasebna ručna migracija. Eventualni backfill PI_DD.ID_PI_PI ostaje otvorena poslovna odluka. Jul 2099 TEST fixture ostaje očuvan do odobrenog čišćenja.
+
+Provera mogućeg automatskog deploymenta: u oba repozitorijuma nema pronađenih verzionisanih deployment workflow-a na main ili feature niti lokalnih nestandardnih Git hook-ova. Read-only GitHub Actions API pokazuje samo Dependency Graph workflow na backendu, 0 frontend workflow-a; deployments API 0 zapisa za oba. Pages API 404 i hooks API 401. Spoljni CI/CD, webhook/Apps i server koji prati main ostaju neprovereni. Korisnik je 30.12.2026. potvrdio da se frontend i backend objavljuju isključivo ručno i da push na main ne pokreće automatski produkcijski deployment. Ova potvrda razrešava pitanje načina objavljivanja; Oracle migracija, postcheck i kontrolisan rollout ostaju zasebno odobrene aktivnosti.
+
+Otvorene provere: R01–R07, PRE-01–PRE-03, A29.4 i preostali A36, produkcijski HTTPS/CORS/proxy i kolačići, odloženo Oracle cancellation, proxy logovanje, praktični non-PGI korisnik, PDF Šema (NOT RUN zbog mrežne lokacije), REG-02 na produkcionom reverse proxy-ju, operativni smoke i kompletna Oracle kardinalnost. Dokazi i odgovornosti u backend planu i postojećem frontend vodiču. Očuvati zaštitu identity binding-a i Forms optimističke provere, kao i anoniman pristup statičkom uputstvu sa demonstracionim podacima; poverljivi sadržaj zahteva zasebnu zaštitu.
+
+Odobreni su dokumentacioni commit/push na feature granama i lokalni fast-forward merge sa završnom regresijom. Main push, ručno produkcijsko objavljivanje i Oracle migracija čekaju posebna odobrenja.
