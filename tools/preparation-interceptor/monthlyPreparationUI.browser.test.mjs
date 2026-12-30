@@ -17,7 +17,8 @@ test("PGI: duration alert preserves geometry and the first pointer click saves o
   skip: !executable, timeout: 90_000,
 }, (t) => runPage(t, false));
 
-test("PGI navigation and controlled logout", { skip: !executable, timeout: 180_000 },
+// The complete scenario matrix includes 114 geometry/theme combinations.
+test("PGI navigation and controlled logout", { skip: !executable, timeout: 300_000 },
   (t) => runPage(t, true));
 
 test("K03 production PGI hides workspace and developer tools until logout confirmation",
@@ -241,6 +242,7 @@ async function runPage(t, navigation, production = false) {
         }
         if (control.layoutReportData && ["/dnevni", "/dnevnip", "/dnevnit4p", "/pogonski", "/pogonskip", "/pogonskit4"].includes(path)) {
           if (control.layoutDetailData) {
+            if (path === "/dnevnip") (control.dailyPageRequests ??= []).push({ tipd, page: url.searchParams.get("page_id") });
             const rows = Array.from({ length: 6 }, (_, index) => ({
               id: index + 1, id1: String(100 + index), id2: "2",
               vrepoc: "05.07.2026 08:12", vrezav: "05.07.2026 12:36",
@@ -423,11 +425,25 @@ async function runPage(t, navigation, production = false) {
     console.error(description, info);
     assert.fail(description + " " + info);
   }
-  async function click(selector) {
-    const { x, y } = await evaluate(`(() => {
-      const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  async function click(selector, { hitTest = false } = {}) {
+    const point = await evaluate(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!element) return null;
+      const r = element.getBoundingClientRect();
+      const center = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      if (!${hitTest}) return center;
+      const hit = ({ x, y }) => element.contains(document.elementFromPoint(x, y));
+      if (hit(center)) return center;
+      const fractions = [0.25, 0.75, 0.1, 0.9];
+      const candidates = [0.5, 0.25, 0.75].flatMap(y => fractions.map(x => ({
+        x: r.x + x * r.width, y: r.y + y * r.height
+      })));
+      const visible = candidates.find(hit);
+      return visible ? { ...visible, alternate: true } : null;
     })()`);
+    assert.ok(point, "No visible pointer target for " + selector);
+    if (point.alternate) t.diagnostic("Pagination center occluded; clicking exposed button area");
+    const { x, y } = point;
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });

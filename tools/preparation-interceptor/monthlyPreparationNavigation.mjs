@@ -1183,6 +1183,17 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
     };
     try {
       await open("/?month=7&year=2099&komisija=0");
+      // K03 deliberately opens DevTools; its persisted preference can obscure
+      // the report footer in subsequent scenarios. Start with the panel closed.
+      const closeDevtools = 'button[aria-label="Close Tanstack query devtools"]';
+      const openDevtools = 'button[aria-label="Open Tanstack query devtools"]';
+      await ready(openDevtools + ", " + closeDevtools);
+      if (await evaluate("Boolean(" + el(closeDevtools) + ")")) {
+        await press(closeDevtools);
+        t.diagnostic("Closed developer panel persisted by an earlier scenario");
+      }
+      await ready(openDevtools);
+      await wait(`!document.querySelector('${closeDevtools}') || document.querySelector('${closeDevtools}').getBoundingClientRect().top >= innerHeight`, "closed developer panel");
       await wait("document.body.textContent.includes('Демонстрациона врста догађаја')", "dashboard data");
       for (const size of sizes) {
         await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
@@ -1331,15 +1342,37 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
               }
             }
             if (family === "dnevni" && paged) {
-              await click('[role=table] footer button:not(:disabled)');
-              await wait("document.querySelectorAll('[role=table] section [role=row]').length === 1", "daily second page");
-              await click('[role=table] footer button:not(:disabled)');
-              await wait("document.querySelectorAll('[role=table] section [role=row]').length === 5", "daily first page");
+              const next = '[role=table] footer button:not(:disabled)';
+              const roundTrip = async () => {
+                await click(next, { hitTest: true });
+                await wait("document.querySelectorAll('[role=table] section [role=row]').length === 1", "daily second page");
+                assert.equal(await evaluate("new URLSearchParams(location.search).get('page')"), "2");
+                await check(() => control.dailyPageRequests.some(request => request.tipd === point && request.page === "2"));
+                await click(next, { hitTest: true });
+                await wait("document.querySelectorAll('[role=table] section [role=row]').length === 5", "daily first page");
+                assert.equal(await evaluate("new URLSearchParams(location.search).get('page')"), "1");
+                await check(() => control.dailyPageRequests.some(request => request.tipd === point && request.page === "1"));
+              };
+              control.dailyPageRequests = [];
+              await roundTrip();
+              if (point === 1) {
+                // Reproduce the viewport geometry of overlay/hidden scrollbars.
+                // DevTools can cover the button center, but its exposed area
+                // must still support real pointer navigation.
+                await evaluate("Object.assign(document.querySelector('[data-monthly-report-table]').style, {scrollbarWidth: 'none', scrollbarGutter: 'auto'})");
+                try {
+                  control.dailyPageRequests = [];
+                  await roundTrip();
+                } finally {
+                  await evaluate("Object.assign(document.querySelector('[data-monthly-report-table]').style, {scrollbarWidth: '', scrollbarGutter: ''})");
+                }
+              }
             }
           }
         }
       }
     } finally {
+      delete control.dailyPageRequests;
       delete control.layoutDetailData;
       delete control.layoutReportData;
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 850, deviceScaleFactor: 1, mobile: false });
