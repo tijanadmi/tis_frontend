@@ -22,13 +22,42 @@ export function historyKey(scope, params) {
   return ["pgi", "mesecni", "priprema", scope.identity, scope.identityGeneration, "zbirnaIstorija", params];
 }
 
-export function itemLabel(item) {
-  return item.id2 == null || item.id2 === "" ? "Ставка" : `Ставка ${item.id2}`;
+const clock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Belgrade", hourCycle: "h23",
+  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+
+export function changeTime(utc) {
+  const date = new Date(utc);
+  if (!Number.isFinite(date.getTime())) return "—";
+  const p = Object.fromEntries(clock.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}:${p.second}`;
 }
 
-export function itemDescription(item) {
-  return [item.objekat, `${item.pocetak || "—"} – ${item.kraj || "—"}`, item.vrstaDogadjaja]
-    .filter(Boolean).join(" · ");
+export function changesByTarget(operations) {
+  const targets = new Map();
+  for (const op of operations) {
+    for (const change of op.izmene) {
+      const key = change.obuhvat === "stavka" ? change.idPiDd : null;
+      if (!targets.has(key)) targets.set(key, []);
+      targets.get(key).push({ op, change });
+    }
+  }
+  return targets;
+}
+
+export function reportRow(event, item, number) {
+  const { kljuc, zaglavlje } = event;
+  const datizv = kljuc.datizv.slice(0, 10).split("-").reverse().join(".");
+  return { ...item?.red, id: number, id1: kljuc.id1, id2: item?.id2, datizv, mrc: zaglavlje.mrc };
+}
+
+export function nextOffsets(offsets, events) {
+  const next = { ...offsets };
+  for (const { kljuc, stavke } of events) {
+    next[kljuc.tipd] = (next[kljuc.tipd] ?? 0) + (kljuc.tipd === 4 ? 1 : stavke.length);
+  }
+  return next;
 }
 
 export function displayValue(value) {

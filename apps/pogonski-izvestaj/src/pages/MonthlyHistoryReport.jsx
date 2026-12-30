@@ -8,8 +8,10 @@ import MonthlyReportLayout, { ReportControls } from "../features/monthlyReport/M
 import { monthlyReportPeriod } from "../features/monthlyReport/reportPeriod";
 import { monthlyReportCommissions } from "../services/monthlyReportCommission";
 import { preparationAccess } from "../services/preparationAccess";
-import HistoryEvent from "../features/monthlyHistory/HistoryEvent";
-import { groupEvents, historyFilters } from "../features/monthlyHistory/report";
+import { HiChevronLeft, HiChevronRight } from "react-icons/hi2";
+import ButtonIcon from "@tis/ui/ButtonIcon";
+import HistoryTable from "../features/monthlyHistory/HistoryEvent";
+import { groupEvents, historyFilters, nextOffsets } from "../features/monthlyHistory/report";
 import { useHistory } from "../features/monthlyHistory/useHistory";
 
 const Summary = styled.div`
@@ -25,6 +27,14 @@ const Summary = styled.div`
 const Results = styled.div`
   min-height: 0;
   overflow: auto;
+  /* All point tables share this scrollport so their headers stick in turn. */
+  && [data-monthly-report-table] { overflow: visible; scrollbar-gutter: auto; }
+  && [role="table"] { container-type: inline-size; }
+  && [role="table"] > section > [data-report-event-description] {
+    border-bottom: 0;
+    line-height: 1.45;
+  }
+  h2 { position: sticky; left: 0; }
   scrollbar-gutter: stable;
   font-size: 1.3rem;
   line-height: 1.5;
@@ -36,7 +46,14 @@ const Section = styled.div`
   flex-direction: column;
   min-height: 0;
   flex: 1;
-  button {
+  nav button {
+    display: inline-grid;
+    place-items: center;
+    padding: .2rem;
+    svg { width: 1.6rem; height: 1.6rem; color: var(--color-grey-800); }
+    &:disabled { opacity: .4; background: transparent; cursor: default; }
+  }
+  [role="region"] button {
     padding: .3rem .7rem;
     border: 1px solid var(--color-grey-300);
     border-radius: 5px;
@@ -63,19 +80,23 @@ function Filters({ filters, setParams }) {
 }
 
 function HistoryPages({ filters }) {
-  const [pages, setPages] = useState([null]);
-  const cursor = pages.at(-1);
+  const [pages, setPages] = useState([{ cursor: null, offsets: {} }]);
+  const { cursor, offsets } = pages.at(-1);
   const query = useHistory(cursor ? { ...filters, cursor } : filters);
   const page = query.data;
+  const totalPages = page ? Math.ceil(page.totalGroups / 20) : "—";
   return <Section data-monthly-report-table>
     <Summary>
       <span>Догађаји <strong>{page?.totalGroups ?? "—"}</strong></span>
       <span>Догађаји са WEB изменама <strong>{page?.groupsWithHistory ?? "—"}</strong></span>
       <nav aria-label="Странице историје">
-        <button type="button" disabled={!cursor} onClick={() => setPages(pages.slice(0, -1))}>Претходна</button>
-        <span aria-live="polite">Страница {pages.length}</span>
-        <button type="button" disabled={!page?.nextCursor}
-          onClick={() => setPages([...pages, page.nextCursor])}>Следећа</button>
+        <ButtonIcon type="button" aria-label="Претходна страница" title="Претходна страница"
+          disabled={!cursor} onClick={() => setPages(pages.slice(0, -1))}><HiChevronLeft aria-hidden="true" /></ButtonIcon>
+        <span aria-live="polite">{totalPages === 0 ? 0 : pages.length} / {totalPages}</span>
+        <ButtonIcon type="button" aria-label="Следећа страница" title="Следећа страница" disabled={!page?.nextCursor}
+          onClick={() => setPages([...pages, { cursor: page.nextCursor, offsets: nextOffsets(offsets, page.dogadjaji) }])}>
+          <HiChevronRight aria-hidden="true" />
+        </ButtonIcon>
       </nav>
     </Summary>
     <Results key={cursor} tabIndex={0} role="region" aria-label="Историја догађаја">
@@ -85,7 +106,7 @@ function HistoryPages({ filters }) {
       {page && !page.dogadjaji.length && <p role="status">Нема догађаја за изабране услове.</p>}
       {page && groupEvents(page.dogadjaji).map(({ point, events }) => <section key={point}>
         <h2>Т{point} · Тачка извештаја {point}</h2>
-        {events.map(event => <HistoryEvent key={JSON.stringify(event.kljuc)} event={event} filters={filters} />)}
+        <HistoryTable point={point} events={events} filters={filters} offset={offsets[point]} />
       </section>)}
     </Results>
   </Section>;

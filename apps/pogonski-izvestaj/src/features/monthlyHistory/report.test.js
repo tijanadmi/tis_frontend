@@ -1,13 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { historyFilters, groupEvents, detailParams, displayValue, historyKey, itemLabel, itemDescription } from "./report.js";
+import { historyFilters, groupEvents, detailParams, displayValue, historyKey, reportRow, changeTime, changesByTarget, nextOffsets } from "./report.js";
 
-test("ID2 stays a nullable string independent of the physical key and position", () => {
-  assert.equal(itemLabel({ id2:null, idPiDd:"999" }), "Ставка");
-  assert.equal(itemLabel({}), "Ставка");
-  assert.equal(itemLabel({ id2:"0" }), "Ставка 0");
-  assert.equal(itemLabel({ id2:"9007199254740993123" }), "Ставка 9007199254740993123");
-  assert.equal(itemDescription({ objekat:"DV", pocetak:"08:00", kraj:"09:00" }), "DV · 08:00 – 09:00");
+test("Belgrade clock, midnight, winter and summer without fractions", () => {
+  assert.equal(changeTime("2026-01-01T23:00:00.123456Z"), "02.01.2026 00:00:00");
+  assert.equal(changeTime("2026-07-05T12:04:09.999999Z"), "05.07.2026 14:04:09");
+});
+
+test("physical and shared changes in the same operation remain separate", () => {
+  const changes = changesByTarget([{ izmene: [
+    { obuhvat:"dogadjaj" }, { obuhvat:"stavka", idPiDd:"9007199254740993" },
+    { obuhvat:"stavka", idPiDd:"9007199254740992" },
+  ] }]);
+  assert.equal(changes.size, 3);
+  assert.equal(changes.get(null).length, 1);
+  const event = { kljuc:{ datizv:"2099-07-05T01:01:01", tipd:3, id1:"5" }, zaglavlje:{}, stavke:[{},{}] };
+  const row = reportRow(event, { id2:null, red:{ vrepoc:"11:30" } }, 1);
+  assert.equal(row.id2, null);
+  assert.equal(row.datizv, "05.07.2099");
+  assert.equal(row.vrepoc, "11:30");
+  assert.deepEqual(nextOffsets({3:4}, [event, { kljuc:{tipd:4}, stavke:[] }]), {3:6,4:1});
 });
 
 const period = { year: 2099, month: 7 };

@@ -1,10 +1,12 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
 const idPiDd = "9007199254740993";
 const datizv = "2099-07-05T12:12:12";
 const operation = {
-  idOperacije: "op", vreme: "2099-08-11T12:13:14.123456Z", korisnik: "Demo", komisija: { naziv: "VN" },
+  idOperacije: "op", vreme: "2099-08-11T12:13:14.123456Z", korisnik: "Ана Илић", komisija: { naziv: "VN" },
   izmene: [
     { obuhvat: "dogadjaj", idIstorije: "31", labela: "Текст",
       prethodno: { stanje: "null", ucitano: true }, novo: { stanje: "empty", ucitano: true, vrednost: "" } },
@@ -28,15 +30,18 @@ export function historyResponse(control, url, request, json) {
   if (params.komisija === "7") return json({ code:"internal_error" }, 500);
   if (params.komisija === "8") return json({ totalGroups: 0, groupsWithHistory: 0, nextCursor: null, dogadjaji: [] });
   const single = params.tipd !== "0" || params.cursor;
+  const red = { vrepoc:"05.07.2099 08:00", vrezav:"05.07.2099 09:00", trajnje:"60", effective_traj:"45",
+    ob_sif:"ТС 110", naz_ob:"Север", polje_trafo:"ДВ 112", effective_naziv_vrpd:"Испад",
+    weather_conditions:"Ведро", uzrok:"Заштита / Деловање", razlog:"Радови / Ремонт" };
   const dogadjaji = Array.from({ length: single ? 1 : 20 }, (_, i) => {
     const tipd = Number(params.tipd) || 4 - i % 4;
     return { kljuc: { datizv, tipd, id1: params.cursor ? "21" : String(i + 1) },
-      zaglavlje: { mrc: tipd === 4 ? "MRC" : null, izabraneKomisije: tipd === 4 ? ["1", "4"] : ["2", "4", "8"] },
-      stavke: tipd === 4 ? [] : [{ idPiDd, id2: null, objekat: "DEMO", pocetak: "08:00", kraj: "09:00" },
-        { idPiDd: "9007199254740994", id2: "9007199254740993123", objekat: "TEST" }],
-      operacije: tipd === 1 ? [operation] : [] };
+      zaglavlje: { opis: tipd === 4 ? "Координација рада диспечерских центара." : "Након провере заштите оба вода су враћена у погон.", mrc: tipd === 4 ? "MRC" : null, izabraneKomisije: tipd === 4 ? ["1", "4"] : ["2", "4", "8"] },
+      stavke: tipd === 4 ? [] : [{ idPiDd, red, id2: null, objekat: "DEMO", pocetak: "08:00", kraj: "09:00" },
+        { idPiDd: "9007199254740994", red: { ...red, polje_trafo:"ДВ 113" }, id2: "2", objekat: "TEST" }],
+      operacije: tipd === 1 ? [operation] : tipd === 4 ? [{ ...operation, izmene: [operation.izmene[0]] }] : [] };
   });
-  return json({ totalGroups: params.tipd === "0" ? 21 : 1, groupsWithHistory: params.tipd === "0" ? 5 : Number(params.tipd === "1"),
+  return json({ totalGroups: params.tipd === "0" ? 21 : 1, groupsWithHistory: params.tipd === "0" ? 10 : Number(["1","4"].includes(params.tipd)),
     dogadjaji, nextCursor: single ? null : "abc_X" });
 }
 
@@ -47,22 +52,35 @@ export async function historyScenario({ send, evaluate, wait, control, url }) {
     el.value = "${value}"; el.dispatchEvent(new Event("change", {bubbles:true}));
   })()`);
   const has = text => `document.body.innerText.includes("${text}")`;
-  const counter = `[...document.querySelectorAll("[data-monthly-report-table] > div:first-child strong")].map(n=>n.textContent).join(",")`;
+  const counter = `[...document.querySelectorAll("[data-monthly-report-table] > div:first-child > span > strong")].map(n=>n.textContent).join(",")`;
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: url + "/?month=7&year=2099&komisija=4" });
   await wait('!!document.querySelector("h1 + button")', "dashboard");
   await click("h1 + button");
-  await wait('document.querySelectorAll("article").length === 20', "whole page");
+  await wait('document.querySelectorAll("[data-event-end]").length === 20', "whole page");
   assert.deepEqual(control.reads[0].params, { month: "7", year: "2099", komisija: "4", tipd: "0" });
-  assert.equal(await evaluate(counter), "21,5");
+  assert.equal(await evaluate(counter), "21,10");
   assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[role=region] h2"), h=>h.textContent.slice(0,2))'), ["Т1","Т2","Т3","Т4"]);
-  for (const text of ["Нема евидентираних WEB измена", "Један размак", "Празно (NULL)", "Празан текст", "Ставка · DEMO · 08:00 – 09:00 · Опис",
-    "Ставка 9007199254740993123", "Изабране комисије · ZAM, DV, AUT", "Изабране комисије · UP, DV"]) {
+  for (const text of ["Нема евидентираних WEB измена", "Један размак", "Празно (NULL)", "Празан текст", "11.08.2099 14:13:14",
+    "ДВ 113", "Ставка · Опис", "Догађај · Текст", "Изабране комисије · ZAM, DV, AUT", "Изабране комисије · UP, DV"]) {
     assert.ok(await evaluate(has(text)), text);
   }
-  assert.equal(await evaluate('document.querySelector("article li strong").textContent'), "Ставка");
+  assert.equal(await evaluate('document.querySelector("[role=table] section [role=row] > :nth-child(3)").textContent'), "");
+  assert.deepEqual(await evaluate(`Array.from(document.querySelector("[role=table] section").children).slice(0,6)
+    .map(n=>n.dataset.change || n.getAttribute("role") || (n.hasAttribute("data-event-end")?"end":"opis"))`),
+    ["row","stavka","row","opis","dogadjaj","end"]);
+  assert.equal(await evaluate('document.querySelectorAll("[role=table]:last-child [data-change=dogadjaj]").length'), 10);
+  assert.ok(!await evaluate('document.body.innerText.includes("9007199254740993")'));
+  assert.ok(await evaluate(has("1 / 2")));
+  const screenshot = async name => {
+    if (!process.env.PGI_REPORT_SCREENSHOTS) return;
+    const { data } = await send("Page.captureScreenshot", { format:"png" });
+    writeFileSync(join(process.env.PGI_REPORT_SCREENSHOTS, name + ".png"), Buffer.from(data, "base64"));
+  };
+  assert.ok(await evaluate('![...document.querySelectorAll("[data-change] time")].some(n=>n.textContent.includes("Z") || n.textContent.includes("123456"))'));
+  await screenshot("history-light");
   assert.ok(control.reads.every(r => !r.params.idIstorije));
-  await click("article button");
+  await click("[data-change] button");
   await wait('document.body.innerText.includes("љ".repeat(4435))', "long CLOB");
   assert.deepEqual(control.reads.at(-1).params, { ...control.reads[0].params, eventTipd:"1", id1:"4", datizv, idPiDd, idIstorije:"31", obuhvat:"stavka" });
   for (const width of [420, 1280]) {
@@ -71,27 +89,45 @@ export async function historyScenario({ send, evaluate, wait, control, url }) {
       if (!await evaluate(`document.documentElement.classList.contains("${theme}")`)) await click("body header li:first-child button");
       await wait(`document.documentElement.classList.contains("${theme}")`, theme);
       await delay(350);
-      assert.ok(await evaluate('Array.from(document.querySelectorAll("article pre")).every(p=>p.scrollWidth<=p.clientWidth+1)'));
+      assert.ok(await evaluate('Array.from(document.querySelectorAll("[data-change] pre")).every(p=>p.scrollWidth<=p.clientWidth+1)'));
       assert.ok(await evaluate(`(() => {
         const region = document.querySelector("[role=region]");
         const header = document.querySelector("[data-report-header]");
         const top = header.getBoundingClientRect().top;
         region.scrollTop = 350;
-        return region.scrollTop > 0 && header.getBoundingClientRect().top === top;
+        const sticky = document.querySelector("[role=table] header").getBoundingClientRect().top;
+        return region.scrollTop > 0 && header.getBoundingClientRect().top === top &&
+          Math.abs(sticky - region.getBoundingClientRect().top) < 2;
       })()`));
       assert.ok(await evaluate('document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth + 1'), "horizontal overflow");
     }
   }
+  await click("[data-change] button");
+  await evaluate('document.querySelector("[role=region]").scrollTop=0');
+  await delay(250);
+  await screenshot("history-dark");
   const nav = '[aria-label="Странице историје"]';
   await click(nav + " button:last-child");
-  await wait(has("Догађај 21"), "next page");
+  await wait(has("2 / 2"), "next page");
   assert.equal(control.reads.at(-1).params.cursor, "abc_X");
   await click(nav + " button");
-  await wait('document.querySelectorAll("article").length === 20', "previous page");
+  await wait('document.querySelectorAll("[data-event-end]").length === 20', "previous page");
   await click(nav + " button:last-child");
-  await wait(has("Догађај 21"), "next again");
+  await wait(has("2 / 2"), "next again");
   await select(3, 4);
-  await wait(counter + ' === "1,0"', "point resets page");
+  await wait(counter + ' === "1,1"', "point resets page");
+  await screenshot("history-t4");
+  for (const point of [2, 3, 4]) {
+    await select(3, point);
+    await wait(`document.querySelector("[role=region] h2")?.textContent.startsWith("Т${point}")`, "point " + point);
+    assert.ok(await evaluate(`(() => {
+      const header = document.querySelector("[role=table] header");
+      const row = document.querySelector("[role=table] section [role=row]");
+      return header.children.length === row.children.length && Array.from(header.children).every((c, index) =>
+        Math.abs(c.getBoundingClientRect().left - row.children[index].getBoundingClientRect().left) < 1);
+    })()`));
+    await screenshot("history-t" + point);
+  }
   assert.equal(control.reads.at(-1).params.cursor, undefined);
   await select(2, 8);
   await wait(has("Нема догађаја за изабране услове."), "empty");
@@ -135,7 +171,7 @@ export async function historyScenario({ send, evaluate, wait, control, url }) {
   control.profileId = 999;
   release();
   await wait(has("Историја измена није доступна"), "changed identity");
-  assert.ok(!await evaluate('document.querySelector("article") !== null'));
+  assert.ok(!await evaluate('document.querySelector("[data-event-end]") !== null'));
   assert.ok(control.reads.every(r => r.identity === "101:203:3"));
   assert.ok(!control.calls.some(op => /POST|lock|heartbeat|release|izmene/.test(op)));
 }
