@@ -4,7 +4,7 @@ import MonthlyReportLayout from "../features/monthlyReport/MonthlyReportLayout";
 
 function PIT4() {
   return (
-    <MonthlyReportLayout detail showBack={false} title="Погонски извештај - Проблематика погона мреже" controls={<DayT4TableOperations />}>
+    <MonthlyReportLayout detail dashboard="/pogonski" title="Погонски извештај - Проблематика погона мреже" controls={<DayT4TableOperations />}>
       <PIT4Table />
     </MonthlyReportLayout>
   );

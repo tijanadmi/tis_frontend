@@ -18,17 +18,24 @@ const BackLink = styled(ButtonText)`
   &:hover, &:active { color: var(--color-grey-900); text-decoration: underline; }
 `;
 
-export default function MonthlyReportBack() {
+export default function MonthlyReportBack({ dashboard = "/" }) {
   const [params] = useSearchParams();
-  const { month, year } = monthlyReportPeriod(params);
-  const query = new URLSearchParams({
-    month: String(month),
-    year: String(year),
-    komisija: monthlyReportCommission(params.get("komisija")),
-  });
+  const query = new URLSearchParams();
+  if (dashboard === "/") {
+    const { month, year } = monthlyReportPeriod(params);
+    query.set("month", String(month));
+    query.set("year", String(year));
+    query.set("komisija", monthlyReportCommission(params.get("komisija")));
+  } else {
+    // Daily and operational dashboards use the same date and RDC selection.
+    for (const key of ["day", "mrcId"]) {
+      const value = params.get(key);
+      if (value) query.set(key, value);
+    }
+  }
 
   return (
-    <BackLink as={Link} to={`/?${query}`}>
+    <BackLink as={Link} to={query.size ? `${dashboard}?${query}` : dashboard}>
       <HiArrowLeft aria-hidden="true" /> Назад
     </BackLink>
   );

@@ -1137,6 +1137,34 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
       delete control.unionReportData;
     }
   });
+  await scenario("Daily and operational report back preserves selected date and RDC", async () => {
+    control.layoutReportData = true;
+    try {
+      for (const family of ["dnevni", "pogonski"]) {
+        for (const point of [1, 2, 3, 4]) {
+          await open(`/${family}?day=05.07.2026&mrcId=7`);
+          const detail = `main a[href*="/${family}/t${point}?"]`;
+          await ready(detail);
+          await click(detail);
+          await at(`/${family}/t${point}`);
+          const back = "[...document.querySelectorAll('main a')].find(a => a.textContent.trim() === 'Назад')";
+          await wait("Boolean(" + back + ")", "daily/operational back link");
+          const initial = await evaluate(`new URL((${back}).href).searchParams.toString()`);
+          assert.deepEqual(Object.fromEntries(new URLSearchParams(initial)), { day: "05.07.2026", mrcId: "7" });
+          // Change the live detail selection and ensure detail-only parameters are not sent back.
+          await go(`/${family}/t${point}?day=06.07.2026&mrcId=9&funp=DV&page=2`);
+          await wait(`new URL((${back}).href).searchParams.get('mrcId') === '9'`, "updated back link");
+          await evaluate(back + ".click()");
+          await at("/" + family);
+          const returned = await evaluate("location.search");
+          assert.deepEqual(Object.fromEntries(new URLSearchParams(returned)), { day: "06.07.2026", mrcId: "9" });
+          await wait("document.querySelector('main input[type=date]')?.value === '2026-07-06' && document.querySelector('main select')?.value === '9'", "dashboard date and RDC");
+        }
+      }
+    } finally {
+      delete control.layoutReportData;
+    }
+  });
   await scenario("Monthly report compact layout aligns all headers and rows at multiple sizes", async () => {
     control.layoutReportData = true;
     const sizes = [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 420, height: 800 }];
@@ -1246,6 +1274,8 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
                   const titleTop = title.getBoundingClientRect().top;
                   const controlsTop = controls.getBoundingClientRect().top;
                   const backTop = back?.getBoundingClientRect().top;
+                  const gap = scroll.getBoundingClientRect().top - controls.getBoundingClientRect().bottom;
+                  const backPosition = Boolean(back && back.getBoundingClientRect().bottom <= titleTop && Math.abs(back.getBoundingClientRect().left - title.getBoundingClientRect().left) < 1);
                   const firstTop = rows[0].getBoundingClientRect().top;
                   const rowPosition = aligned();
                   const maxScroll = scroll.scrollHeight - scroll.clientHeight;
@@ -1273,14 +1303,16 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
                     rowWeight: rowStyle.fontWeight, descWeight: descStyle.fontWeight, headerWeight: css.fontWeight,
                     separator: parseFloat(descStyle.borderBottomWidth), descriptions: descriptions.length,
                     maxScroll, middle, fixed, moved, footerVisible, bottomVisible,
-                    hasFooter: Boolean(footer), hasBack: Boolean(back),
+                    hasFooter: Boolean(footer), hasBack: Boolean(back), gap, backPosition,
                     overflow: main.scrollWidth > main.clientWidth + 2 || main.scrollTop !== 0 };
                 })()`);
                 const label = JSON.stringify({ family, point, paged, size, dark, result });
                 const expectedColumns = family === "mesecni" ? [9, 9, 10, 4] : family === "dnevni" ? [10, 9, 9, 2] : [9, 8, 8, 2];
                 assert.equal(result.aligned, true, label);
                 assert.equal(result.columns, expectedColumns[point - 1], label);
-                assert.equal(result.hasBack, family === "mesecni", label);
+                assert.equal(result.hasBack, true, label);
+                assert.equal(result.backPosition, true, label);
+                assert.ok(Math.abs(result.gap - 12) < 1, label);
                 assert.equal(result.overflow, false, label);
                 assert.equal(result.rowFont, reference.font, label);
                 assert.equal(result.descFont, reference.font, label);

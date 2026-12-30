@@ -237,7 +237,7 @@ async function runPage(t, navigation, production = false) {
             izmenjenoDogadjaja: 0, izmenjenoStavki: 1, izmenjenoPolja: 1 });
         }
         if (control.layoutReportData && path === "/mrc") {
-          return json([{ id: 1, name_cir: "РДЦ – демонстрација" }]);
+          return json([{ id: 1, name_cir: "РДЦ – демонстрација" }, { id: 7, name_cir: "РДЦ 7 – демонстрација" }, { id: 9, name_cir: "Сви" }]);
         }
         if (control.layoutReportData && ["/dnevni", "/dnevnip", "/dnevnit4p", "/pogonski", "/pogonskip", "/pogonskit4"].includes(path)) {
           if (control.layoutDetailData) {

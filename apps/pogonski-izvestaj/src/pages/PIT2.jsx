@@ -4,7 +4,7 @@ import MonthlyReportLayout from "../features/monthlyReport/MonthlyReportLayout";
 
 function PIT2() {
   return (
-    <MonthlyReportLayout detail showBack={false} title="Погонски извештај - Искључења и укључења" controls={<DayT2TableOperations />}>
+    <MonthlyReportLayout detail dashboard="/pogonski" title="Погонски извештај - Искључења и укључења" controls={<DayT2TableOperations />}>
       <PIT2Table />
     </MonthlyReportLayout>
   );

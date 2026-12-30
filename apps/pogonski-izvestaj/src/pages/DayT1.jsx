@@ -4,7 +4,7 @@ import MonthlyReportLayout from "../features/monthlyReport/MonthlyReportLayout";
 
 function DayT1() {
   return (
-    <MonthlyReportLayout detail showBack={false} title="Дневни извештај - Испади и кварови" controls={<DayT1TableOperations />}>
+    <MonthlyReportLayout detail dashboard="/dnevni" title="Дневни извештај - Испади и кварови" controls={<DayT1TableOperations />}>
       <DayT1Table />
     </MonthlyReportLayout>
   );

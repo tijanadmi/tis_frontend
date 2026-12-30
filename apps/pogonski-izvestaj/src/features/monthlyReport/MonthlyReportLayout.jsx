@@ -32,7 +32,10 @@ const Page = styled.section`
   &[data-detail-report] {
     flex: 1;
     min-height: 0;
+    gap: 0;
     > :not([data-monthly-report-table]) { flex-shrink: 0; }
+    > a { margin-bottom: .7rem; }
+    > [data-report-header] { margin-bottom: 12px; }
   }
 `;
 
@@ -65,12 +68,12 @@ export const ReportControls = styled(TableOperations)`
   }
 `;
 
-export default function MonthlyReportLayout({ title, controls, children, detail = false, showBack = detail }) {
+export default function MonthlyReportLayout({ title, controls, children, detail = false, dashboard = "/" }) {
   return (
     <Page data-compact-monthly-report data-detail-report={detail ? "" : undefined}>
       <ReportLayout />
-      {showBack && <MonthlyReportBack />}
-      <Header>
+      {detail && <MonthlyReportBack dashboard={dashboard} />}
+      <Header data-report-header>
         <Title as="h1">{title}</Title>
         {controls}
       </Header>
