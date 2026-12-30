@@ -10,6 +10,7 @@ import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterP
 import ProtectedRoute from "@tis/ui/ProtectedRoute";
 import PreparationAccessBoundary from "./PreparationAccessBoundary";
 import WorkspaceLayout from "@tis/ui/WorkspaceLayout";
+import MonthlyHistoryReport from "./pages/MonthlyHistoryReport";
 import Dashboard from "./pages/Dashboard";
 import MonthlyPreparation from "./pages/MonthlyPreparation";
 import DashboardDay from "./pages/DashboardDay";
@@ -26,6 +27,7 @@ const navigation=[
   {to:"/pogonski",label:"Погонски извештај",icon:<MdSyncProblem />}
 ];
 function Workspace() {
+  const historyReport = useMatch("/mesecni/istorija");
   const preparation = useMatch("/mesecni/priprema");
   const intent = useSyncExternalStore(coordinator.subscribe, coordinator.current);
   const client = useQueryClient();
@@ -83,6 +85,7 @@ function Workspace() {
   }
   const content = (confirmedUser) => <WorkspaceLayout navigation={navigation} onPortal={onPortal} confirmedUser={confirmedUser}
     onLogout={() => coordinator.request("logout", beginLogout)} />;
+  if (historyReport) return <PreparationAccessBoundary key="history" report>{content}</PreparationAccessBoundary>;
   if (preparation) return <PreparationAccessBoundary>{content}</PreparationAccessBoundary>;
   return <><AppUtilities /><ProtectedRoute>{content()}</ProtectedRoute></>;
 }
@@ -90,6 +93,7 @@ function Workspace() {
 const router = createBrowserRouter(createRoutesFromElements(<>
   <Route element={<Workspace />}>
     <Route index element={<Dashboard/>}/><Route path="dnevni" element={<DashboardDay/>}/><Route path="pogonski" element={<DashboardPI/>}/>
+    <Route path="mesecni/istorija" element={<MonthlyHistoryReport/>}/>
     <Route path="mesecni/priprema" element={<MonthlyPreparation/>}/>
     <Route path="mesecni/t1" element={<MonthT1/>}/><Route path="mesecni/t2" element={<MonthT2/>}/><Route path="mesecni/t3" element={<MonthT3/>}/><Route path="mesecni/t4" element={<MonthT4/>}/>
     <Route path="dnevni/t1" element={<DayT1/>}/><Route path="dnevni/t2" element={<DayT2/>}/><Route path="dnevni/t3" element={<DayT3/>}/><Route path="dnevni/t4" element={<DayT4/>}/>

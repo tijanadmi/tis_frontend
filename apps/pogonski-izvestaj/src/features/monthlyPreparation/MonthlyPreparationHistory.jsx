@@ -106,7 +106,7 @@ const timeFormat = new Intl.DateTimeFormat("sr-Cyrl-RS", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Belgrade",
 });
 
-function operationTime(utc) {
+export function operationTime(utc) {
   const date = new Date(utc);
   if (Number.isNaN(date.getTime())) return "Време није доступно";
   const fraction = /\.(\d{6})Z$/.exec(utc)?.[1];
@@ -165,7 +165,7 @@ function HistoryValue({ summary, value, after }) {
   </Value>;
 }
 
-function ValuePair({ change, values }) {
+export function ValuePair({ change, values }) {
   return <Comparison>
     <HistoryValue summary={change.prethodno} value={values?.prethodno} />
     <HistoryValue summary={change.novo} value={values?.novo} after />

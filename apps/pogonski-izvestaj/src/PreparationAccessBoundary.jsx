@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { HiOutlineLockClosed, HiOutlineShieldExclamation } from "react-icons/hi2";
 import styled from "styled-components";
 import { portalUrl } from "@tis/config/urls";
+import MonthlyReportBack from "./features/monthlyReport/MonthlyReportBack";
 import Button from "@tis/ui/Button";
 import { AppUtilities } from "@tis/ui/AppProviders";
 import { coordinator } from "./navigation";
@@ -63,7 +64,7 @@ const AccessButton = styled(Button)`
   &:disabled { opacity: .65; cursor: not-allowed; }
 `;
 
-export default function PreparationAccessBoundary({ children }) {
+export default function PreparationAccessBoundary({ children, report = false }) {
   const access = useSyncExternalStore(preparationAccess.subscribe, preparationAccess.current);
   const client = useQueryClient();
   const message = useRef(null);
@@ -93,17 +94,18 @@ export default function PreparationAccessBoundary({ children }) {
     {!terminal && access.account && <div hidden={locked} inert={locked}>{children(access.account)}</div>}
     {locked && <AccessScreen ref={message} tabIndex={-1} aria-labelledby="pgi-auth-title">
       <AccessPanel>
+      {report && <MonthlyReportBack />}
       <AccessIcon aria-hidden="true" data-terminal={terminal ? "" : undefined}>
         {terminal ? <HiOutlineShieldExclamation /> : <HiOutlineLockClosed />}
       </AccessIcon>
-      <h2 id="pgi-auth-title">{terminal ? "Сесија припреме је завршена" : "Пријава тренутно није потврђена"}</h2>
+      <h2 id="pgi-auth-title">{terminal ? (report ? "Историја измена није доступна" : "Сесија припреме је завршена") : "Пријава тренутно није потврђена"}</h2>
       {terminal ? <>
-        <p>Сесија или права приступа више не одговарају претходној сесији. Локалне измене су уклоњене.</p>
+        {report ? <p>Проверите пријаву и права приступа месечној припреми.</p> : <p>Сесија или права приступа више не одговарају претходној сесији. Локалне измене су уклоњене.</p>}
         <AccessButton type="button" onClick={() => window.location.replace(portalUrl("/login"))}>Иди на пријаву</AccessButton>
       </> : <>
         <p>{access.status === "unsupported" ? "Верзије апликације и сервера за припрему нису усклађене." :
           "Рад можете наставити када се потврде идентитет и права приступа."}</p>
-        {access.identity && <p>Ако сте унели локалне измене, оне остају у меморији ове картице.</p>}
+        {!report && access.identity && <p>Ако сте унели локалне измене, оне остају у меморији ове картице.</p>}
         <AccessButton type="button" disabled={access.status === "checking"} onClick={() => preparationAccess.check()}>
           {access.status === "checking" ? "Провера пријаве…" : "Провери пријаву"}
         </AccessButton>

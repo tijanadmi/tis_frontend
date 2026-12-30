@@ -68,13 +68,13 @@ export const ReportControls = styled(TableOperations)`
   }
 `;
 
-export default function MonthlyReportLayout({ title, controls, children, detail = false, dashboard = "/" }) {
+export default function MonthlyReportLayout({ title, titleAction, controls, children, detail = false, dashboard = "/" }) {
   return (
     <Page data-compact-monthly-report data-detail-report={detail ? "" : undefined}>
       <ReportLayout />
       {detail && <MonthlyReportBack dashboard={dashboard} />}
       <Header data-report-header>
-        <Title as="h1">{title}</Title>
+        {titleAction ? <Header><Title as="h1">{title}</Title>{titleAction}</Header> : <Title as="h1">{title}</Title>}
         {controls}
       </Header>
       {children}

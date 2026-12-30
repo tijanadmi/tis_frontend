@@ -25,7 +25,7 @@ function requireBoundAccess(scope) {
   return access;
 }
 
-async function readAuthorized(path, signal, scope) {
+async function readAuthorized(path, signal, scope, { report = false } = {}) {
   const access = requireBoundAccess(scope);
   const lifecycle = preparationAccess.readSignal();
   const requestSignal = signal ? AbortSignal.any([lifecycle, signal]) : lifecycle;
@@ -43,10 +43,21 @@ async function readAuthorized(path, signal, scope) {
   } catch (error) {
     if (error?.code === "preparation_identity_mismatch") preparationAccess.rejectMismatch(access);
     else if (!requestSignal.aborted && preparationAccess.current() === access) {
-      preparationAccess.report(error?.status ?? 0, access.identityGeneration);
+      // A server error must leave the read-only report in its error state.
+      // Restarting the access boundary here would cancel and reissue the query.
+      if (report && ![401, 403].includes(error?.status)) {
+        await preparationAccess.verifyIdentity(access, requestSignal);
+      } else {
+        preparationAccess.report(error?.status ?? 0, access.identityGeneration);
+      }
     }
     throw error;
   }
+}
+
+export function getMonthlyHistory(params, signal, scope) {
+  const path = params.idIstorije ? "/vrednosti" : "";
+  return readAuthorized(`/mesecni/istorija${path}?${new URLSearchParams(params)}`, signal, scope, { report: true });
 }
 
 export function getMonthlyPreparation({ year, month, tipd }, signal, scope) {

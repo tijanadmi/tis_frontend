@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { build, createServer } from "vite";
 import { connectBrowser, launchBrowser } from "./browser.mjs";
 
+import { historyResponse, historyScenario } from "./monthlyHistory.mjs";
 import { navigationScenarios } from "./monthlyPreparationNavigation.mjs";
 
 const executable = process.env.PGI_TEST_BROWSER;
@@ -24,7 +25,10 @@ test("PGI navigation and controlled logout", { skip: !executable, timeout: 300_0
 test("K03 production PGI hides workspace and developer tools until logout confirmation",
   { skip: !executable, timeout: 120_000 }, t => runPage(t, true, true));
 
-async function runPage(t, navigation, production = false) {
+test("PGI monthly history report", { skip: !executable, timeout: 90_000 },
+  t => runPage(t, true, false, true));
+
+async function runPage(t, navigation, production = false, historyReport = false) {
   const define = { "import.meta.env.VITE_BACKEND_URL": JSON.stringify("/mock"), "import.meta.env.VITE_PGI_TEST_YEAR_2099": JSON.stringify("1") };
   // Serve the real production bundle from memory. No test globals in this build.
   const bundle = production && await build({ root, define, logLevel: "error", build: { write: false } });
@@ -167,6 +171,9 @@ async function runPage(t, navigation, production = false) {
           podrzaneTacke: [1, 2, 3, 4],
         }, control.profileStatus ?? 200);
         if (path.endsWith("/vrste-dogadjaja")) return json({ vrste: [{ id: "47", sifra: "47", naziv: "Test" }] });
+        if (historyReport && path.startsWith("/mesecni/istorija")) {
+          return historyResponse(control, url, request, json);
+        }
         if (path.endsWith("/istorija")) {
           const { searchParams } = url;
           const second = searchParams.has("cursor");
@@ -452,6 +459,7 @@ async function runPage(t, navigation, production = false) {
   if (navigation) {
     commission = { id: 3, sifra: "3", naziv: "VN" };
     currentDuration = null;
+    if (historyReport) return historyScenario({ send, evaluate, wait, control, url: "http://127.0.0.1:" + port + base });
     if (production) {
       await send("Page.navigate", { url: "http://127.0.0.1:" + port + base + "/mesecni/priprema" });
       await wait("Boolean(document.querySelector('[data-action=start]:enabled'))", "production review");
