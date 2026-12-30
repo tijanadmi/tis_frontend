@@ -9,6 +9,19 @@ const ReportLayout = createGlobalStyle`
     min-width: 0;
     padding: .75rem clamp(.75rem, 2vw, 2rem);
   }
+
+  main:has(> div > [data-detail-report]) {
+    min-height: 0;
+    overflow: hidden;
+    > div { height: 100%; min-height: 0; }
+  }
+
+  @media (max-height: 420px) {
+    main:has(> div > [data-detail-report]) {
+      overflow: auto;
+      > div { min-height: 32rem; }
+    }
+  }
 `;
 
 const Page = styled.section`
@@ -16,6 +29,11 @@ const Page = styled.section`
   flex-direction: column;
   min-width: 0;
   gap: .7rem;
+  &[data-detail-report] {
+    flex: 1;
+    min-height: 0;
+    > :not([data-monthly-report-table]) { flex-shrink: 0; }
+  }
 `;
 
 const Header = styled.div`
@@ -47,11 +65,11 @@ export const ReportControls = styled(TableOperations)`
   }
 `;
 
-export default function MonthlyReportLayout({ title, controls, children, detail = false }) {
+export default function MonthlyReportLayout({ title, controls, children, detail = false, showBack = detail }) {
   return (
-    <Page data-compact-monthly-report>
+    <Page data-compact-monthly-report data-detail-report={detail ? "" : undefined}>
       <ReportLayout />
-      {detail && <MonthlyReportBack />}
+      {showBack && <MonthlyReportBack />}
       <Header>
         <Title as="h1">{title}</Title>
         {controls}

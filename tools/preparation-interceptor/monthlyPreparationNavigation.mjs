@@ -1195,65 +1195,120 @@ export async function navigationScenarios({ t, send, evaluate, wait, click, cont
           }
         }
       }
-      for (const point of [1, 2, 3, 4]) {
-        for (const paged of [false, true]) {
-          await open(`/mesecni/t${point}?month=7&year=2099&komisija=0${paged ? "&testPaged=1&page=1" : ""}`);
-          await wait("document.querySelectorAll('[role=table] section [role=row]').length === " + (paged ? 5 : 6), "report rows");
-          for (const size of sizes) {
-            await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
-            for (const dark of [false, true]) {
-              await theme(dark);
-              const result = await evaluate(`(() => {
-                const table = document.querySelector('[data-monthly-report-table] [role=table]');
-                const head = table.querySelector('header');
-                const rows = [...table.querySelectorAll(':scope > section > [role=row]')];
-                const css = getComputedStyle(head);
-                const aligned = rows.every(row => {
-                  const rowCSS = getComputedStyle(row);
-                  return row.children.length === head.children.length &&
-                    css.gridTemplateColumns === rowCSS.gridTemplateColumns &&
-                    css.paddingLeft === rowCSS.paddingLeft && css.paddingRight === rowCSS.paddingRight &&
-                    [...head.children].every((cell, i) => {
-                      const a = cell.getBoundingClientRect(), b = row.children[i].getBoundingClientRect();
-                      return Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1;
-                    });
-                });
-                const back = [...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Назад').getBoundingClientRect();
-                const title = document.querySelector('main h1').getBoundingClientRect();
-                const descriptions = [...table.querySelectorAll('[data-report-event-description]')];
-                const first = descriptions[0];
-                const descStyle = getComputedStyle(first);
-                const rowStyle = getComputedStyle(rows[0].querySelector('span'));
-                return { aligned, columns: head.children.length,
-                  rowFont: parseFloat(rowStyle.fontSize),
-                  descFont: parseFloat(descStyle.fontSize),
-                  descLine: parseFloat(descStyle.lineHeight),
-                  rowPadding: [getComputedStyle(rows[0]).paddingTop, getComputedStyle(rows[0]).paddingBottom],
-                  descPadding: [descStyle.paddingTop, descStyle.paddingBottom],
-                  separator: parseFloat(descStyle.borderBottomWidth),
-                  descriptions: descriptions.length,
-                  back: back.bottom <= title.top && Math.abs(back.left-title.left) < 1,
-                  overflow: document.querySelector('main').scrollWidth > document.querySelector('main').clientWidth + 2 };
-              })()`);
-              assert.equal(result.aligned, true, JSON.stringify({ point, paged, size, dark, result }));
-              assert.equal(result.columns, [9, 9, 10, 4][point-1]);
-              assert.equal(result.back, true);
-              assert.equal(result.overflow, false);
-              assert.equal(result.rowFont, 15);
-              assert.equal(result.descFont, 14);
-              assert.ok(Math.abs(result.descLine - 19.6) < .01);
-              assert.deepEqual(result.rowPadding, ["8px", "8px"]);
-              assert.deepEqual(result.descPadding, ["8px", "8px"]);
-              assert.ok(result.separator >= 2);
-              assert.equal(result.descriptions, point === 4 ? (paged ? 5 : 6) : (paged ? 2 : 3));
-              if (!paged && (size.width === 1440 || point === 2 && dark)) {
-                await screenshot(`t${point}-${size.width}-${dark ? "dark" : "light"}`);
+      // Compare actual computed preparation typography before opening report pages.
+      await open();
+      await ready('table[aria-label="Подаци за тачку Т1"] td');
+      const reference = await evaluate(`(() => {
+        const cell = getComputedStyle(document.querySelector('table[aria-label] td'));
+        const header = getComputedStyle(document.querySelector('table[aria-label] th'));
+        return { font: cell.fontSize, line: cell.lineHeight, weight: cell.fontWeight, headerWeight: header.fontWeight };
+      })()`);
+      control.layoutDetailData = true;
+      for (const family of ["mesecni", "dnevni", "pogonski"]) {
+        for (const point of [1, 2, 3, 4]) {
+          const variants = family === "mesecni" || family === "dnevni" && point < 4 ? [false, true] : [false];
+          for (const paged of variants) {
+            const context = family === "mesecni" ? "month=7&year=2099&komisija=0" : "day=05.07.2026&mrcId=1";
+            await open(`/${family}/t${point}?${context}${paged ? "&testPaged=1&page=1" : ""}`);
+            await wait("document.querySelectorAll('[role=table] section [role=row]').length === " + (paged ? 5 : 6), "report rows");
+            for (const size of sizes) {
+              await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
+              for (const dark of [false, true]) {
+                await theme(dark);
+                const result = await evaluate(`(() => {
+                  const scroll = document.querySelector('[data-monthly-report-table]');
+                  const table = scroll.querySelector('[role=table]');
+                  const head = table.querySelector('header');
+                  const rows = [...table.querySelectorAll(':scope > section > [role=row]')];
+                  const main = document.querySelector('main');
+                  const title = main.querySelector('h1');
+                  const controls = title.parentElement;
+                  const back = [...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Назад');
+                  const footer = table.querySelector('footer:has(button)');
+                  const descriptions = [...table.querySelectorAll('[data-report-event-description]')];
+                  const first = descriptions[0];
+                  const css = getComputedStyle(head);
+                  const rowStyle = getComputedStyle(rows[0].querySelector('span'));
+                  const descStyle = getComputedStyle(first);
+                  const aligned = () => rows.every(row => {
+                    const rowCSS = getComputedStyle(row);
+                    return row.children.length === head.children.length &&
+                      css.gridTemplateColumns === rowCSS.gridTemplateColumns &&
+                      css.paddingLeft === rowCSS.paddingLeft && css.paddingRight === rowCSS.paddingRight &&
+                      [...head.children].every((cell, i) => {
+                        const a = cell.getBoundingClientRect(), b = row.children[i].getBoundingClientRect();
+                        return Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1;
+                      });
+                  });
+                  scroll.scrollTop = 0;
+                  scroll.scrollLeft = 0;
+                  const top = head.getBoundingClientRect().top;
+                  const titleTop = title.getBoundingClientRect().top;
+                  const controlsTop = controls.getBoundingClientRect().top;
+                  const backTop = back?.getBoundingClientRect().top;
+                  const firstTop = rows[0].getBoundingClientRect().top;
+                  const rowPosition = aligned();
+                  const maxScroll = scroll.scrollHeight - scroll.clientHeight;
+                  scroll.scrollTop = maxScroll / 2;
+                  scroll.scrollLeft = scroll.scrollWidth;
+                  const middle = scroll.scrollTop;
+                  const footerVisible = !footer || [...footer.querySelectorAll('button')].every(button => {
+                    const a = button.getBoundingClientRect(), b = scroll.getBoundingClientRect();
+                    return a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top && a.bottom <= b.bottom + 1;
+                  });
+                  const fixed = Math.abs(head.getBoundingClientRect().top - top) <= 2 &&
+                    title.getBoundingClientRect().top === titleTop &&
+                    controls.getBoundingClientRect().top === controlsTop &&
+                    back?.getBoundingClientRect().top === backTop;
+                  const moved = rows[0].getBoundingClientRect().top < firstTop;
+                  const horizontalAligned = aligned();
+                  scroll.scrollTop = maxScroll;
+                  const last = descriptions.at(-1).getBoundingClientRect(), frame = scroll.getBoundingClientRect();
+                  const bottomVisible = last.bottom <= (footer?.getBoundingClientRect().top ?? frame.bottom) + 2;
+                  scroll.scrollTop = 0;
+                  scroll.scrollLeft = 0;
+                  return { aligned: rowPosition && horizontalAligned, columns: head.children.length,
+                    rowFont: rowStyle.fontSize, descFont: descStyle.fontSize,
+                    rowLine: rowStyle.lineHeight, descLine: descStyle.lineHeight,
+                    rowWeight: rowStyle.fontWeight, descWeight: descStyle.fontWeight, headerWeight: css.fontWeight,
+                    separator: parseFloat(descStyle.borderBottomWidth), descriptions: descriptions.length,
+                    maxScroll, middle, fixed, moved, footerVisible, bottomVisible,
+                    hasFooter: Boolean(footer), hasBack: Boolean(back),
+                    overflow: main.scrollWidth > main.clientWidth + 2 || main.scrollTop !== 0 };
+                })()`);
+                const label = JSON.stringify({ family, point, paged, size, dark, result });
+                const expectedColumns = family === "mesecni" ? [9, 9, 10, 4] : family === "dnevni" ? [10, 9, 9, 2] : [9, 8, 8, 2];
+                assert.equal(result.aligned, true, label);
+                assert.equal(result.columns, expectedColumns[point - 1], label);
+                assert.equal(result.hasBack, family === "mesecni", label);
+                assert.equal(result.overflow, false, label);
+                assert.equal(result.rowFont, reference.font, label);
+                assert.equal(result.descFont, reference.font, label);
+                assert.equal(result.rowLine, reference.line, label);
+                assert.equal(result.descLine, reference.line, label);
+                assert.equal(result.rowWeight, reference.weight, label);
+                assert.equal(result.descWeight, reference.weight, label);
+                assert.equal(result.headerWeight, reference.headerWeight, label);
+                assert.ok(result.separator >= 2, label);
+                assert.equal(result.descriptions, family === "mesecni" && point < 4 ? (paged ? 2 : 3) : (paged ? 5 : 6), label);
+                assert.ok(result.maxScroll > 0 && result.middle > 0 && result.fixed && result.moved, label);
+                assert.equal(result.footerVisible, true, label);
+                assert.equal(result.bottomVisible, true, label);
+                if (paged || family !== "mesecni" && point === 4) assert.equal(result.hasFooter, true, label);
+                if (!paged && size.width === 1440) await screenshot(`${family}-t${point}-${dark ? "dark" : "light"}`);
               }
+            }
+            if (family === "dnevni" && paged) {
+              await click('[role=table] footer button:not(:disabled)');
+              await wait("document.querySelectorAll('[role=table] section [role=row]').length === 1", "daily second page");
+              await click('[role=table] footer button:not(:disabled)');
+              await wait("document.querySelectorAll('[role=table] section [role=row]').length === 5", "daily first page");
             }
           }
         }
       }
     } finally {
+      delete control.layoutDetailData;
       delete control.layoutReportData;
       await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 850, deviceScaleFactor: 1, mobile: false });
       await theme(false);

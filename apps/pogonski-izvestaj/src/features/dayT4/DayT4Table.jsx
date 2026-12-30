@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import styled from "styled-components";
 import DayT4Row from "./DayT4Row";
-import Table from "@tis/ui/Table";
+import Table from "../monthlyReport/MonthlyReportTable";
 import Menus from "@tis/ui/Menus";
 // import { useSearchParams } from "react-router-dom";
 
@@ -28,19 +28,6 @@ const StackedH = styled.div`
 //   padding-bottom: 4px; /* Razmak između teksta i crte */
 // `;
 
-const Opis = styled.div`
-  display: block;
-  width: 100%;
-  color: var(--color-grey-500);
-  font-size: 1.2rem;
-  margin-left: 20px;
-  border-bottom: 1px solid var(--color-grey-300);
-  padding-bottom: 4px;
-  white-space: pre-wrap; /* važno ako tekst ima nove redove */
-  word-wrap: break-word; /* prelama duge reči */
-  overflow-wrap: break-word;
-`;
-
 function DayT4Table() {
   const { dogadjaji, isLoading, count } = useListDayT4();
   // const [searchParams] = useSearchParams();
@@ -52,11 +39,12 @@ function DayT4Table() {
 
   return (
     <Menus>
-      <Table columns="1fr 5fr">
+      <Table point={4} variant="daily">
         <Table.Header>
           <StackedH>
             <span>Ст.</span>
           </StackedH>
+          <StackedH>Диспечерски центри</StackedH>
         </Table.Header>
 
         <Table.Body
@@ -64,9 +52,8 @@ function DayT4Table() {
           //
           render={(pk) => (
             <Fragment key={pk.id}>
-              <span></span>
               <DayT4Row key={pk.id} pk={pk} />
-              <Opis>{pk.tekst}</Opis>
+              <div data-report-event-description>{pk.tekst}</div>
             </Fragment>
           )}
         />

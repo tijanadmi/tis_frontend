@@ -1,7 +1,7 @@
 import Filter from "@tis/ui/Filter";
 import DaySelect from "@tis/ui/DaySelect";
 import MrcSelect from "../../features/lovs/MrcSelect";
-import TableOperations from "@tis/ui/TableOperations";
+import { ReportControls as TableOperations } from "../monthlyReport/MonthlyReportLayout";
 // import ButtonText from "@tis/ui/ButtonText";
 import { useMoveBack } from "@tis/hooks/useMoveBack";
 

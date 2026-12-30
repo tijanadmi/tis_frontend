@@ -1,22 +1,12 @@
 import PIT4Table from "../features/PIT4/PIT4Table";
 import DayT4TableOperations from "../features/dayT4/DayT4TableOperations";
-import Heading from "@tis/ui/Heading";
-import Row from "@tis/ui/Row";
-// import AddRestriction from "../features/restrictions/AddRestriction";
+import MonthlyReportLayout from "../features/monthlyReport/MonthlyReportLayout";
 
 function PIT4() {
   return (
-    <>
-      <Row type="horizontal">
-        <Heading as="h1">Погонски извештај - Проблематика погона мреже</Heading>
-        <DayT4TableOperations />
-      </Row>
-
-      <Row>
-        <PIT4Table />
-        {/* <AddRestriction />     */}
-      </Row>
-    </>
+    <MonthlyReportLayout detail showBack={false} title="Погонски извештај - Проблематика погона мреже" controls={<DayT4TableOperations />}>
+      <PIT4Table />
+    </MonthlyReportLayout>
   );
 }
 

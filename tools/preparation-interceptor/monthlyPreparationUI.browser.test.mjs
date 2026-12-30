@@ -48,6 +48,12 @@ async function runPage(t, navigation, production = false) {
         return `import PagedMonth from "../features/monthT${point}/MonthT${point}Table1";\n` +
           code.replace(`<MonthT${point}Table />`, `{new URLSearchParams(location.search).has("testPaged") ? <PagedMonth /> : <MonthT${point}Table />}`);
       }
+      const dayPage = id.match(/\/src\/pages\/DayT([1-3])\.jsx$/);
+      if (navigation && dayPage) {
+        const point = dayPage[1];
+        return `import PagedDay from "../features/dayT${point}/DayT${point}Table1";\n` +
+          code.replace(`<DayT${point}Table />`, '{new URLSearchParams(location.search).has("testPaged") ? <PagedDay /> : <DayT' + point + 'Table />}');
+      }
       if (navigation && id.endsWith("/src/App.jsx")) {
         // Exercise the shared layout without PGI callbacks in a separate document.
         return code.replace("const content = (confirmedUser)", 'if (location.search === "?shared") return <ProtectedRoute><WorkspaceLayout navigation={navigation} /></ProtectedRoute>; const content = (confirmedUser)').replace("const client = useQueryClient();", "const client = useQueryClient(); window.testClient = client;") +
@@ -234,6 +240,23 @@ async function runPage(t, navigation, production = false) {
           return json([{ id: 1, name_cir: "РДЦ – демонстрација" }]);
         }
         if (control.layoutReportData && ["/dnevni", "/dnevnip", "/dnevnit4p", "/pogonski", "/pogonskip", "/pogonskit4"].includes(path)) {
+          if (control.layoutDetailData) {
+            const rows = Array.from({ length: 6 }, (_, index) => ({
+              id: index + 1, id1: String(100 + index), id2: "2",
+              vrepoc: "05.07.2026 08:12", vrezav: "05.07.2026 12:36",
+              vrepoc_hhmi: "08:12", vrezav_hhmi: "12:36", poc_pp: "A", zav_pp: "B",
+              trajnje: "04:24", ob_sif: "DEMO-110", naz_ob: "Демонстрациони објекат са дужим називом",
+              polje_trafo: "ДВ страна 110 kV", snaga: "12", naziv_vrpd: "Ispad",
+              gr_uzrok: "Технички узрок", uzrok: "Контрола", weather_conditions: "Падавине",
+              gr_razlog: "Планирано", razlog: "Испитивање",
+              description: ("Демонстрациони вишередни опис догађаја.\n").repeat(10) + "КРАЈ ОПИСА",
+              tekst: ("Демонстрациони вишередни текст догађаја.\n").repeat(10) + "КРАЈ ОПИСА",
+              mrc: "Демонстрациони центар"
+            }));
+            const page = Number(url.searchParams.get("page_id") || 1);
+            const size = Number(url.searchParams.get("page_size") || rows.length);
+            return json({ total: rows.length, dogadjaji: rows.slice((page - 1) * size, page * size) });
+          }
           return json({ total: 2, dogadjaji: [{ vrpd: "1" }, { vrpd: "47" }] });
         }
         if (["/mesecni", "/mesecnip", "/mesecnit4", "/mesecnit4p"].includes(path)) {
@@ -251,9 +274,9 @@ async function runPage(t, navigation, production = false) {
               polje_trafo: "ДВ страна 110 kV — демонстрационо поље",
               weather_conditions: "Падавине", uzrok: "Технички узрок / Контрола",
               razlog: "Планирано укључење / Испитивање опреме",
-              description: "Демонстрациони текст догађаја за проверу распореда.",
+              description: control.layoutDetailData ? ("Демонстрациони вишередни опис догађаја.\n").repeat(18) + "КРАЈ ОПИСА" : "Демонстрациони текст догађаја за проверу распореда.",
               mrc: "Демонстрациони диспечерски центар",
-              tekst: "Демонстрациони групни текст за проверу приказа Т4.",
+              tekst: control.layoutDetailData ? ("Демонстрациони вишередни групни текст.\n").repeat(10) + "КРАЈ ОПИСА" : "Демонстрациони групни текст за проверу приказа Т4.",
               ...(t4 ? { tipd: "4" } : {}),
             }));
             const page = Number(url.searchParams.get("page_id") || 1);

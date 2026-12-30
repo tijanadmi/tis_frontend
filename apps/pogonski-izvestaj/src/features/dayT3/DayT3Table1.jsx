@@ -1,11 +1,11 @@
 import { Fragment } from "react";
 import styled from "styled-components";
 import DayT3Row from "./DayT3Row";
-import Table from "@tis/ui/Table";
+import Table from "../monthlyReport/MonthlyReportTable";
 import Menus from "@tis/ui/Menus";
 // import { useSearchParams } from "react-router-dom";
 
-import { useListDayT3 } from "./useListDayT3";
+import { useListDayT3 } from "./useListDayT31";
 import Spinner from "@tis/ui/Spinner";
 import Pagination from "@tis/ui/Pagination";
 import Empty from "@tis/ui/Empty";
@@ -15,17 +15,6 @@ const StackedH = styled.div`
   flex-direction: column;
   gap: 0.2rem;
   font-size: 1.2rem;
-`;
-
-const Opis = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  color: var(--color-grey-500);
-  font-size: 1.2rem;
-  margin-left: 20px; /* Dodaje levi margin */
-  border-bottom: 1px solid var(--color-grey-300); /* Dodaje crtu ispod */
-  padding-bottom: 4px; /* Razmak između teksta i crte */
 `;
 
 function DayT3Table() {
@@ -53,7 +42,7 @@ function DayT3Table() {
 
   return (
     <Menus>
-      <Table columns="0.3fr 0.3fr  1.5fr  1fr 2.5fr 2.5fr 0.6fr 1.2fr 1.2fr">
+      <Table point={3} variant="daily">
         <Table.Header>
           <StackedH>
             <span>Ст.</span>
@@ -94,9 +83,8 @@ function DayT3Table() {
           //
           render={(pk) => (
             <Fragment key={pk.id}>
-              <span></span>
               <DayT3Row key={pk.id} pk={pk} />
-              <Opis>{pk.description}</Opis>
+              <div data-report-event-description>{pk.description}</div>
             </Fragment>
           )}
         />

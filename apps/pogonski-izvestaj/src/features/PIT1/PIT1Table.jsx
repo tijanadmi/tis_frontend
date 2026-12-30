@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import styled from "styled-components";
 import PIT1Row from "./PIT1Row";
-import Table from "@tis/ui/Table";
+import Table from "../monthlyReport/MonthlyReportTable";
 import Menus from "@tis/ui/Menus";
 // import { useSearchParams } from "react-router-dom";
 
@@ -15,17 +15,6 @@ const StackedH = styled.div`
   flex-direction: column;
   gap: 0.2rem;
   font-size: 1.2rem;
-`;
-
-const Opis = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  color: var(--color-grey-500);
-  font-size: 1.2rem;
-  margin-left: 20px; /* Dodaje levi margin */
-  border-bottom: 1px solid var(--color-grey-300); /* Dodaje crtu ispod */
-  padding-bottom: 4px; /* Razmak između teksta i crte */
 `;
 
 function PIT1Table() {
@@ -53,7 +42,7 @@ function PIT1Table() {
 
   return (
     <Menus>
-      <Table columns="0.3fr  0.5fr 0.5fr 1fr 2.5fr 2.5fr 0.6fr 1.2fr 1.2fr">
+      <Table point={1} variant="operational">
         <Table.Header>
           <StackedH>
             <span>Бр.</span>
@@ -95,9 +84,8 @@ function PIT1Table() {
           //
           render={(pk) => (
             <Fragment key={pk.id}>
-              <span></span>
               <PIT1Row key={pk.id} pk={pk} />
-              <Opis>{pk.description}</Opis>
+              <div data-report-event-description>{pk.description}</div>
             </Fragment>
           )}
         />
