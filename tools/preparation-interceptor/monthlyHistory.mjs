@@ -45,7 +45,7 @@ export function historyResponse(control, url, request, json) {
     dogadjaji, nextCursor: single ? null : "abc_X" });
 }
 
-export async function historyScenario({ send, evaluate, wait, control, url }) {
+export async function historyScenario({ send, evaluate, wait, control, production, url }) {
   const click = selector => evaluate(`document.querySelector('${selector}').click()`);
   const select = (i, value) => evaluate(`(() => {
     const el = document.querySelectorAll("[data-report-header] select")[${i}];
@@ -54,10 +54,47 @@ export async function historyScenario({ send, evaluate, wait, control, url }) {
   const has = text => `document.body.innerText.includes("${text}")`;
   const counter = `[...document.querySelectorAll("[data-monthly-report-table] > div:first-child > span > strong")].map(n=>n.textContent).join(",")`;
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  // Count browser dispatches even when cancellation precedes arrival at the mock.
   await send("Page.navigate", { url: url + "/?month=7&year=2099&komisija=4" });
   await wait('!!document.querySelector("h1 + button")', "dashboard");
+  await evaluate(`(() => {
+    const originalFetch = window.fetch;
+    window.historyReads = [];
+    window.fetch = async (...args) => {
+      if (new URL(args[0], location.href).pathname !== "/mock/mesecni/istorija") return originalFetch(...args);
+      const read = { state: "pending" };
+      window.historyReads.push(read);
+      try {
+        const result = await originalFetch(...args);
+        read.state = result.status;
+        return result;
+      } catch (error) {
+        read.state = args[1]?.signal?.aborted ? "aborted" : "failed";
+        throw error;
+      }
+    };
+  })()`);
   await click("h1 + button");
   await wait('document.querySelectorAll("[data-event-end]").length === 20', "whole page");
+  const states = () => evaluate("historyReads.map(r=>r.state)");
+  await delay(250);
+  const initial = await states();
+  console.log("Monthly history, initial fetch states", initial);
+  assert.equal(initial.filter(s => s === 200).length, 1);
+  await evaluate('window.dispatchEvent(new Event("focus"))');
+  await wait('document.querySelectorAll("[data-event-end]").length === 20 && !document.querySelector("[inert]")', "rechecked focus");
+  await delay(350);
+  console.log("Monthly history, focus fetch states", (await states()).slice(initial.length));
+  if (production) {
+    assert.deepEqual(initial, [200]);
+    const before = (await states()).length;
+    await select(2, 0);
+    await wait("location.search.includes('komisija=0') && document.querySelectorAll('[data-event-end]').length===20", "all commissions");
+    await select(3, 1);
+    await wait("document.querySelector('[role=region] h2')?.textContent.startsWith('Т1') && document.querySelectorAll('[data-event-end]').length===1", "T1");
+    console.log("Monthly history, production two filter changes", (await states()).slice(before));
+    return;
+  }
   assert.deepEqual(control.reads[0].params, { month: "7", year: "2099", komisija: "4", tipd: "0" });
   assert.equal(await evaluate(counter), "21,10");
   assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("[role=region] h2"), h=>h.textContent.slice(0,2))'), ["Т1","Т2","Т3","Т4"]);
@@ -161,12 +198,17 @@ export async function historyScenario({ send, evaluate, wait, control, url }) {
     delete control.pendingHistory;
     replies.forEach(reply => reply());
   }
+  const beforeCancel = (await states()).length;
   await holdRead(4);
+  await wait("location.search.includes('komisija=4')", "held filter");
   await select(2, 8);
   await wait(has("Нема догађаја за изабране услове."), "new filter");
   release();
   await delay(200);
   assert.equal(await evaluate(counter), "0,0");
+  const switched = (await states()).slice(beforeCancel);
+  console.log("Monthly history, changed filter fetch states", switched);
+  assert.ok(switched.includes("aborted"));
   await holdRead(4);
   control.profileId = 999;
   release();

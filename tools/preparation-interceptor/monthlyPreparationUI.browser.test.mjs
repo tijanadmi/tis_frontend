@@ -28,7 +28,17 @@ test("K03 production PGI hides workspace and developer tools until logout confir
 test("PGI monthly history report", { skip: !executable, timeout: 90_000 },
   t => runPage(t, true, false, true));
 
+test("PGI monthly history report production fetches", { skip: !executable, timeout: 120_000 },
+  t => runPage(t, true, true, true));
+
 async function runPage(t, navigation, production = false, historyReport = false) {
+  // Vite build can set NODE_ENV for subsequent dev scenarios in this process.
+  const previousMode = process.env.NODE_ENV;
+  t.after(() => {
+    if (previousMode === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousMode;
+  });
+  process.env.NODE_ENV = production ? "production" : "development";
   const define = { "import.meta.env.VITE_BACKEND_URL": JSON.stringify("/mock"), "import.meta.env.VITE_PGI_TEST_YEAR_2099": JSON.stringify("1") };
   // Serve the real production bundle from memory. No test globals in this build.
   const bundle = production && await build({ root, define, logLevel: "error", build: { write: false } });
@@ -69,7 +79,7 @@ async function runPage(t, navigation, production = false, historyReport = false)
       server.middlewares.use((request, response, next) => {
         const url = new URL(request.url, "http://localhost");
         if (production && url.pathname.startsWith(base + "/")) {
-          const file = url.pathname === base + "/mesecni/priprema" ? "index.html" : url.pathname.slice(base.length + 1);
+          const file = [base + "/", base + "/mesecni/priprema"].includes(url.pathname) ? "index.html" : url.pathname.slice(base.length + 1);
           // Vite write:false returns Rollup assets, not the public directory.
           // Mirror Vite's public copy for these two explicitly allowed files.
           if (file === "monthly-preparation-guide/index.html" || file === "monthly-preparation-guide/guide.pdf") {
@@ -459,7 +469,7 @@ async function runPage(t, navigation, production = false, historyReport = false)
   if (navigation) {
     commission = { id: 3, sifra: "3", naziv: "VN" };
     currentDuration = null;
-    if (historyReport) return historyScenario({ send, evaluate, wait, control, url: "http://127.0.0.1:" + port + base });
+    if (historyReport) return historyScenario({ send, evaluate, wait, control, production, url: "http://127.0.0.1:" + port + base });
     if (production) {
       await send("Page.navigate", { url: "http://127.0.0.1:" + port + base + "/mesecni/priprema" });
       await wait("Boolean(document.querySelector('[data-action=start]:enabled'))", "production review");
